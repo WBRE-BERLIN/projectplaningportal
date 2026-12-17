@@ -41,6 +41,19 @@ npm run typecheck && npm test
 cd apps/api && php artisan test
 ```
 
+## Erste Organisation anlegen
+
+Es gibt keine offene Registrierung. Die erste Organisation und ihre erste Admin-Einladung entstehen per Kommando;
+der ausgegebene Link führt zur Kontoerstellung (Microsoft oder Passwort):
+
+```bash
+cd apps/api && php artisan takto:create-organization "Name der Firma" admin@firma.example
+```
+
+Lokal werden E-Mails nicht versendet, sondern in `apps/api/storage/logs/laravel.log` geschrieben.
+
 ## Stand
 
-Gerüst ohne Fachfunktionen: noch keine Anmeldung, keine Datenmodelle, keine Engine, kein Deployment.
+Vorhanden: Anmeldung (Microsoft und Passwort), Organisationen mit Wechsel, Rollen, Einladungen für Interne und Externe,
+Mitgliederverwaltung. Noch nicht vorhanden: Projekte und Terminpläne, die Netzplan-Engine, „Passwort vergessen“,
+Audit-Log, Deployment.

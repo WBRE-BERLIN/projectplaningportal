@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'microsoft' => [
+        'client_id' => env('MICROSOFT_CLIENT_ID'),
+        'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
+        // "common", "organizations" or a tenant id.
+        'tenant' => env('MICROSOFT_TENANT_ID', 'common'),
+    ],
+
 ];

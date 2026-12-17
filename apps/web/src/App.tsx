@@ -1,27 +1,47 @@
-function Logo() {
-  return (
-    <span className="tk-logo">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <rect className="b1" x="1" y="3" width="13" height="5" rx="1.5" />
-        <rect className="b2" x="6" y="9.5" width="17" height="5" rx="1.5" />
-        <rect className="b3" x="3" y="16" width="10" height="5" rx="1.5" />
-      </svg>
-      Takto
-    </span>
-  );
-}
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Shell } from './components/Shell';
+import { AuthCard, ErrorMessage } from './components/ui';
+import { t } from './i18n/de';
+import { Account } from './pages/Account';
+import { Home } from './pages/Home';
+import { InviteAccept } from './pages/InviteAccept';
+import { Login, safeNext } from './pages/Login';
+import { Members } from './pages/Members';
+import { useSession } from './session';
 
-/** Placeholder shell until authentication and the first views exist. */
 export function App() {
+  const session = useSession();
+  const location = useLocation();
+
+  if (session.isPending) return <AuthCard>{t.common.loading}</AuthCard>;
+  if (session.isError) {
+    return (
+      <AuthCard>
+        <ErrorMessage>{t.errors.unknown}</ErrorMessage>
+        <button className="tk-btn" onClick={() => void session.refetch()}>
+          {t.common.retry}
+        </button>
+      </AuthCard>
+    );
+  }
+
+  const current = session.data;
+  const next = new URLSearchParams(location.search).get('next');
+
   return (
-    <main className="tk-stage" style={{ minHeight: '100vh', justifyContent: 'center' }}>
-      <div className="tk-card" style={{ width: '100%', maxWidth: 420 }}>
-        <div className="tk-empty">
-          <Logo />
-          <h1 className="tk-h">Das Gerüst steht</h1>
-          <p>Anmeldung und Terminplan folgen in den nächsten Schritten.</p>
-        </div>
-      </div>
-    </main>
+    <Routes>
+      <Route path="/einladung/:token" element={<InviteAccept />} />
+      <Route path="/login" element={current ? <Navigate to={safeNext(next)} replace /> : <Login />} />
+      {current ? (
+        <Route element={<Shell session={current} />}>
+          <Route index element={<Home session={current} />} />
+          <Route path="mitglieder" element={<Members />} />
+          <Route path="konto" element={<Account session={current} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      ) : (
+        <Route path="*" element={<Navigate to={'/login?next=' + encodeURIComponent(location.pathname + location.search)} replace />} />
+      )}
+    </Routes>
   );
 }

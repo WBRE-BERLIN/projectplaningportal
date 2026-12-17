@@ -1,9 +1,42 @@
 <?php
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\MemberController;
+use App\Http\Controllers\MicrosoftController;
+use App\Http\Middleware\RequireOrganization;
 use Illuminate\Support\Facades\Route;
 
-// Every non-API path is handled by the single-page app (apps/web).
+// The API uses the session cookie of the web middleware group (same origin as the SPA),
+// including CSRF protection via the XSRF-TOKEN cookie.
+
+Route::get('/auth/microsoft/redirect', [MicrosoftController::class, 'redirect'])->middleware('throttle:20,1');
+Route::get('/auth/microsoft/callback', [MicrosoftController::class, 'callback'])->middleware('throttle:20,1');
+
+Route::prefix('api')->group(function () {
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1');
+    Route::get('/invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:30,1');
+    Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
+
+    Route::middleware('auth')->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/current-organization', [AuthController::class, 'switchOrganization']);
+
+        Route::middleware(RequireOrganization::class.':admin')->group(function () {
+            Route::get('/members', [MemberController::class, 'index']);
+            Route::patch('/members/{id}', [MemberController::class, 'update']);
+            Route::delete('/members/{id}', [MemberController::class, 'destroy']);
+            Route::post('/invitations', [InvitationController::class, 'store']);
+            Route::delete('/invitations/{id}', [InvitationController::class, 'destroy']);
+        });
+    });
+});
+
+// Every other path is handled by the single-page app (apps/web).
 Route::fallback(function () {
+    abort_if(request()->is('api/*'), 404);
+
     $index = config('takto.spa_index');
 
     if (! is_file($index)) {

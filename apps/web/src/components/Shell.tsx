@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { api, type Session } from '../api';
+import { t } from '../i18n/de';
+import { useSetSession } from '../session';
+import { Icon, initials, Logo } from './ui';
+
+function OrgSwitcher({ session }: { session: Session }) {
+  const [open, setOpen] = useState(false);
+  const setSession = useSetSession();
+  const navigate = useNavigate();
+  const current = session.organizations.find((o) => o.id === session.current_organization_id);
+
+  async function choose(id: string) {
+    setOpen(false);
+    if (id === session.current_organization_id) return;
+    setSession(await api<Session>('POST', '/current-organization', { organization_id: id }));
+    navigate('/');
+  }
+
+  if (session.organizations.length === 0) return null;
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="tk-org" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="tk-org__mark">{initials(current?.name ?? '?')}</span>
+        <span className="tk-grow">
+          <b>{current?.name ?? t.nav.organizations}</b>
+          {current && (
+            <>
+              <br />
+              <span className="tk-caption">{t.roles[current.role] + (current.is_external ? ' · ' + t.external : '')}</span>
+            </>
+          )}
+        </span>
+        <Icon name="down" />
+      </button>
+      {open && (
+        <div className="tk-menu" role="menu" style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 10 }}>
+          <div className="tk-overline" style={{ padding: 'var(--space-2)' }}>
+            {t.nav.organizations}
+          </div>
+          {session.organizations.map((o) => (
+            <button
+              key={o.id}
+              role="menuitem"
+              className="tk-menu__item"
+              style={{ width: '100%', border: 0, background: 'none', font: 'inherit', textAlign: 'left', cursor: o.selectable ? 'pointer' : 'not-allowed' }}
+              aria-current={o.id === session.current_organization_id}
+              disabled={!o.selectable}
+              onClick={() => choose(o.id)}
+            >
+              <span className="tk-org__mark">{initials(o.name)}</span>
+              <span className="tk-grow">
+                {o.name}
+                <br />
+                <span className="tk-caption">
+                  {t.roles[o.role] + (o.is_external ? ' · ' + t.external : '') + (o.selectable ? '' : ' · ' + t.home.needsMicrosoft)}
+                </span>
+              </span>
+              {o.id === session.current_organization_id && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Shell({ session }: { session: Session }) {
+  const current = session.organizations.find((o) => o.id === session.current_organization_id);
+
+  async function logout() {
+    await api('POST', '/logout');
+    // A full page load drops every cached piece of the previous session.
+    window.location.assign('/login');
+  }
+
+  return (
+    <div className="tk-shell" style={{ minHeight: '100vh' }}>
+      <aside className="tk-side">
+        <div style={{ padding: 'var(--space-1) var(--space-2) var(--space-3)' }}>
+          <Logo />
+        </div>
+        <OrgSwitcher session={session} />
+        <div style={{ height: 'var(--space-2)' }} />
+        <NavLink className="tk-nav" to="/" end>
+          <Icon name="gantt" />
+          {t.nav.projects}
+        </NavLink>
+        {current?.role === 'admin' && (
+          <NavLink className="tk-nav" to="/mitglieder">
+            <Icon name="user" />
+            {t.nav.members}
+          </NavLink>
+        )}
+        <div className="tk-grow" />
+        <NavLink className="tk-nav" to="/konto">
+          <span className="tk-avatar tk-avatar--brand">{initials(session.user.name)}</span>
+          {session.user.name}
+        </NavLink>
+      </aside>
+      <header className="tk-top">
+        <div className="tk-crumbs">
+          <b>{current?.name ?? 'Takto'}</b>
+        </div>
+        <div className="tk-grow" />
+        <button className="tk-btn tk-btn--ghost" onClick={logout}>
+          <Icon name="logout" />
+          {t.nav.logout}
+        </button>
+      </header>
+      <main className="tk-main" style={{ overflow: 'auto' }}>
+        <Outlet />
+      </main>
+    </div>
+  );
+}

@@ -99,8 +99,8 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - **Datenbank:** MariaDB. Primärschlüssel als UUID v7. Tests laufen lokal gegen SQLite, in CI gegen MariaDB.
 - **Frontend Web:** TypeScript, React, Vite, TanStack Query, Zustand. Wird gebaut (lokal oder in CI) und als statische Dateien nach `apps/api/public/app/` ausgeliefert – auf dem Server läuft kein Node.
 - **UI:** Takto UI Kit in `packages/ui` (Tokens + CSS-Klassen `tk-…`), framework-neutral.
-- **Auth:** Sitzungs-Cookies (Laravel Sanctum, SPA-Modus). Zwei Anmeldewege: Microsoft Entra ID (OIDC) und E-Mail/Passwort. Ob Passwort-Login erlaubt ist, entscheidet die Organisation.
-- **Mandanten:** Ein Benutzerkonto kann mehreren Organisationen angehören (`memberships` mit Rolle). Jede Mandantentabelle hat `organization_id`; der Zugriff wird serverseitig über einen globalen Scope und Policies geprüft.
+- **Auth:** Sitzungs-Cookie der Laravel-`web`-Gruppe mit CSRF-Schutz (SPA und API liegen auf derselben Domain; kein Token-Dienst). Zwei Anmeldewege: Microsoft Entra ID (OIDC) und E-Mail/Passwort. Details in `docs/adr/0002-auth-and-tenancy.md`.
+- **Mandanten:** Ein Benutzerkonto kann mehreren Organisationen angehören (`memberships` mit Rolle, intern oder extern). Die aktive Organisation steht in der Sitzung und wird nie aus Anfrageparametern gelesen; Routen mit Mandantendaten laufen über die Middleware `RequireOrganization`. Jede Mandantentabelle hat `organization_id`.
 - **Echtzeit:** Kein WebSocket. Clients fragen das Ereignisprotokoll (`schedule_events` mit fortlaufender Versionsnummer) im Abstand weniger Sekunden ab. Konflikte über Versionsnummern. Ein externer WebSocket-Dienst kann später ergänzt werden.
 - **Hintergrundarbeit:** Laravel-Scheduler und Datenbank-Queue, angestoßen per Cronjob.
 - **Dateien/Fotos:** Zunächst auf dem Webspace außerhalb von `public/` (Laravel-Storage), über Flysystem später auf S3-kompatiblen Speicher umstellbar.
@@ -122,6 +122,13 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Änderungen an Plänen werden als Ereignisse protokolliert (`ScheduleEvent`), damit Audit-Log, Zeitreise und Soll-Ist möglich sind.
 - Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
+
+### Anmeldung und Mandanten
+- Ein Microsoft-Konto wird nur über Mandanten-ID + Objekt-ID (`tid`/`oid`) erkannt, **nie über die E-Mail-Adresse** einem bestehenden Konto zugeordnet.
+- Zugang entsteht nur durch eine Einladung (oder `php artisan takto:create-organization` für die erste Organisation). Es gibt keine offene Registrierung.
+- Einladungslinks sind einmalig, 14 Tage gültig und nur als Hash gespeichert.
+- Erlaubt eine Organisation kein Passwort-Login, ist sie nur in einer per Microsoft angemeldeten Sitzung wählbar.
+- Fehlermeldungen der API sind maschinenlesbare Codes (`invalid_credentials`, `last_admin`, …); die Texte stehen im Frontend unter `apps/web/src/i18n`.
 
 ### Offline-Sync (Mobile)
 - Mobile-App erfasst nur Statusmeldungen, Fortschritt, Fotos und Tickets offline, keine Strukturänderungen am Plan.
