@@ -56,4 +56,4 @@ Lokal werden E-Mails nicht versendet, sondern in `apps/api/storage/logs/laravel.
 
 Vorhanden: Anmeldung (Microsoft und Passwort), Organisationen mit Wechsel, Rollen, Einladungen für Interne und Externe,
 Mitgliederverwaltung. Noch nicht vorhanden: Projekte und Terminpläne, die Netzplan-Engine, „Passwort vergessen“,
-Audit-Log, Deployment.
+Audit-Log. Das Deployment auf all-inkl ist eingerichtet, aber noch nicht gelaufen: [`docs/deployment.md`](docs/deployment.md).

@@ -1,0 +1,77 @@
+name: Deploy
+
+# Builds a complete release and uploads it to the all-inkl webspace via FTPS.
+# Nothing is built or installed on the server. Setup: docs/deployment.md
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, mbstring, intl
+          coverage: none
+      - name: Install PHP dependencies without dev packages
+        working-directory: apps/api
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Write production configuration
+        working-directory: apps/api
+        env:
+          PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
+        run: |
+          test -n "$PRODUCTION_ENV" || { echo "Secret PRODUCTION_ENV is missing"; exit 1; }
+          printf '%s\n' "$PRODUCTION_ENV" > .env
+          grep -q '^APP_KEY=base64:' .env || { echo "APP_KEY is missing in PRODUCTION_ENV"; exit 1; }
+          grep -q '^TAKTO_OPS_TOKEN=.\+' .env || { echo "TAKTO_OPS_TOKEN is missing in PRODUCTION_ENV"; exit 1; }
+          # FTP does not create empty directories; Laravel needs these to exist.
+          find storage bootstrap/cache -type d -exec touch {}/.keep \;
+
+      - name: Upload release
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./apps/api/
+          server-dir: ${{ vars.DEPLOY_PATH || './' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            tests/**
+            phpunit.xml
+
+      - name: Run database migrations
+        working-directory: apps/api
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://takto.wbre.info' }}
+        run: |
+          TOKEN=$(grep '^TAKTO_OPS_TOKEN=' .env | cut -d= -f2-)
+          echo "::add-mask::$TOKEN"
+          curl --fail-with-body --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $TOKEN" "$APP_URL/ops/migrate"
+
+      - name: Check that the application answers
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://takto.wbre.info' }}
+        run: curl --fail --silent --show-error --max-time 30 -o /dev/null "$APP_URL/up"

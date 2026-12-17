@@ -3,13 +3,19 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Controllers\Ops\MigrateController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function (): void {
+            // Outside the web group: must work before the sessions table exists.
+            Route::post('/ops/migrate', MigrateController::class)->middleware('throttle:6,1');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // API clients get a 401 instead of a redirect to a login route.

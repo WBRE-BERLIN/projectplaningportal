@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\InvitationMail;
+use App\Models\Invitation;
+use App\Models\Organization;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class OpsMigrateTest extends TestCase
+{
+    public function test_endpoint_does_not_exist_without_a_configured_token(): void
+    {
+        config(['takto.ops_token' => null]);
+
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer anything'])->assertNotFound();
+    }
+
+    public function test_wrong_or_missing_token_is_rejected(): void
+    {
+        config(['takto.ops_token' => 'right-token']);
+
+        $this->post('/ops/migrate')->assertForbidden();
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer wrong'])->assertForbidden();
+        $this->assertFalse(Schema::hasTable('users'));
+    }
+
+    public function test_right_token_migrates_an_empty_database(): void
+    {
+        config(['takto.ops_token' => 'right-token']);
+        $this->assertFalse(Schema::hasTable('sessions'));
+
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        $this->assertTrue(Schema::hasTable('organizations'));
+        $this->assertTrue(Schema::hasTable('sessions'));
+    }
+
+    public function test_first_run_creates_the_configured_organization_once_and_mails_the_admin(): void
+    {
+        Mail::fake();
+        config(['takto.ops_token' => 'right-token', 'takto.bootstrap' => ['organization' => 'WBRE Berlin', 'admin_email' => 'chef@example.test']]);
+
+        $first = $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        $this->assertSame(1, Organization::count());
+        $this->assertSame(1, Invitation::where('email', 'chef@example.test')->where('role', 'admin')->count());
+        Mail::assertSent(InvitationMail::class, 1);
+        $this->assertStringNotContainsString('/einladung/', $first->getContent());
+    }
+
+    public function test_failed_invitation_mail_leaves_no_organization_behind(): void
+    {
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('smtp down'));
+        config(['takto.ops_token' => 'right-token', 'takto.bootstrap' => ['organization' => 'WBRE Berlin', 'admin_email' => 'chef@example.test']]);
+
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertStatus(500);
+
+        $this->assertSame(0, Organization::count());
+    }
+}
