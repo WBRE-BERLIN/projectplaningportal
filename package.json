@@ -1,0 +1,11 @@
+{
+  "name": "takto",
+  "private": true,
+  "workspaces": ["apps/web", "packages/scheduling", "packages/ui"],
+  "scripts": {
+    "dev": "npm run dev -w @takto/web",
+    "build": "npm run build -w @takto/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

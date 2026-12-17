@@ -1,0 +1,16 @@
+<!-- @dsCard group="Grundlagen" height=312 -->
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Field — preview</title></head>
+<body>
+<div class="tk-stage"><div class="tk-cols">
+<label class="tk-field"><span class="tk-label">Vorgangsname</span><input class="tk-input" value="Estrich EG"></label>
+<label class="tk-field"><span class="tk-label">Gewerk</span><select class="tk-select"><option>Estrichleger</option><option>Trockenbau</option></select></label>
+<label class="tk-field"><span class="tk-label">Start</span><input class="tk-input tk-mono" value="15.03.2027"><span class="tk-hint">Mo, Arbeitstag · Kalender Berlin</span></label>
+<label class="tk-field"><span class="tk-label">Ende</span><input class="tk-input tk-mono" aria-invalid="true" value="13.03.2027"><span class="tk-error"><svg class="tk-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>Ende liegt vor dem Start.</span></label>
+<div class="tk-field"><span class="tk-label">Dauer</span><div class="tk-stepper"><button aria-label="weniger">−</button><output>5 AT</output><button aria-label="mehr">+</button></div></div>
+<div class="tk-field"><span class="tk-label">Fortschritt erfassen über</span><div class="tk-seg"><button aria-pressed="true">Prozent</button><button aria-pressed="false">Checkliste</button></div></div>
+<label class="tk-field"><span class="tk-label">Notiz</span><textarea class="tk-textarea" placeholder="Hinweis für das Gewerk …"></textarea></label>
+<div class="tk-stack"><label class="tk-check"><input type="checkbox" checked>Vertraglich bindend</label><label class="tk-check"><input type="checkbox">Auf kritischem Pfad halten</label><label class="tk-switch"><input type="checkbox" checked>Gewerk benachrichtigen</label></div></div></div>
+</body>
+</html>

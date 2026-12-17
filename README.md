@@ -1,0 +1,46 @@
+# Takto
+
+Kollaborative Software für Bauterminpläne. Kontext, Glossar und Regeln stehen in [`CLAUDE.md`](CLAUDE.md),
+die Stack-Entscheidung in [`docs/adr/0001-stack-shared-hosting.md`](docs/adr/0001-stack-shared-hosting.md).
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `apps/api` | Laravel-13-Backend (PHP, MariaDB). `public/` ist das Stammverzeichnis des Webservers. |
+| `apps/web` | Web-Frontend (React, TypeScript, Vite). Baut nach `apps/api/public/app/`. |
+| `packages/ui` | Takto UI Kit: Tokens, CSS-Klassen, Komponenten-Beispiele. |
+| `packages/scheduling` | Vertrag (Typen) der Netzplan-Engine und gemeinsame Test-Fixtures. Engine noch nicht umgesetzt. |
+
+## Lokal starten
+
+Voraussetzungen: PHP ≥ 8.3 mit Composer, Node ≥ 22.
+
+```bash
+npm install
+npm run build
+```
+
+```bash
+cd apps/api && composer install && cp .env.example .env && php artisan key:generate && touch database/database.sqlite && php artisan migrate
+```
+
+```bash
+cd apps/api && php artisan serve
+```
+
+Danach läuft die Anwendung unter `http://localhost:8000`. Für die Frontend-Entwicklung mit Hot Reload: `npm run dev`.
+
+## Tests
+
+```bash
+npm run typecheck && npm test
+```
+
+```bash
+cd apps/api && php artisan test
+```
+
+## Stand
+
+Gerüst ohne Fachfunktionen: noch keine Anmeldung, keine Datenmodelle, keine Engine, kein Deployment.

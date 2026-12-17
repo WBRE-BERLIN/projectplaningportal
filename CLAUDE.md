@@ -1,0 +1,180 @@
+# CLAUDE.md
+
+Diese Datei gibt Claude (und anderen Entwickler:innen) den Kontext für dieses Projekt.
+Bitte vor jeder größeren Änderung lesen und bei Architekturentscheidungen aktuell halten.
+
+## Projektüberblick
+
+Wir bauen **Takto**, eine kollaborative Web- und Mobile-Software für **Bauterminpläne**
+(Terminplanung, Steuerung und Reporting von Bauprojekten).
+
+Zielgruppen: Generalunternehmer, Generalplaner, Projektentwickler, Architekt:innen
+sowie die Gewerke/Nachunternehmer auf der Baustelle.
+
+Kernversprechen:
+1. Terminpläne schnell und verständlich erstellen, auch für Nicht-Terminplaner.
+2. Fortschritt in Echtzeit von der Baustelle erfassen (auch offline).
+3. Risiken früh sehen: Soll-Ist, kritischer Pfad, Wirkketten, Kollisionen.
+4. Projekte aus Firmenstandards starten statt bei null.
+5. Lückenlose, nachvollziehbare Projekthistorie.
+
+Wichtig: Das ist ein **eigenes Produkt**. Bestehende Marktprodukte dienen nur als
+Orientierung für den Funktionsumfang. Keine Texte, Logos, Screenshots oder
+UI-Designs von Wettbewerbern übernehmen.
+
+## Fachbegriffe (Glossar)
+
+Im Code werden englische Bezeichner verwendet, in der UI deutsche Begriffe.
+
+| UI (Deutsch)          | Code (Englisch)      | Bedeutung |
+|-----------------------|----------------------|-----------|
+| Projekt               | `Project`            | Ein Bauvorhaben |
+| Terminplan            | `Schedule`           | Eine Planvariante innerhalb eines Projekts (mehrere pro Projekt möglich) |
+| Vorgang               | `Task`               | Arbeitspaket mit Start, Ende, Dauer, Gewerk |
+| Sammelvorgang         | `TaskGroup`          | Hierarchische Gruppierung (z. B. Bauabschnitt, Geschoss) |
+| Meilenstein           | `Milestone`          | Vorgang mit Dauer 0, optional vertraglich bindend |
+| Abhängigkeit          | `Dependency`         | Verknüpfung zweier Vorgänge (EA, AA, EE, AE) mit Versatz |
+| Gewerk                | `Trade`              | Ausführende Fachrichtung / Nachunternehmer |
+| Gewerkesequenz        | `TradeSequence`      | Wiederverwendbare Vorgangsabfolge, zentral änderbar |
+| Projektstandard       | `Template`           | Firmenweite Vorlage für Projekte/Pläne |
+| Puffer                | `Float`              | Gesamtpuffer / freier Puffer aus der Netzplanberechnung |
+| Kritischer Pfad       | `CriticalPath`       | Vorgänge ohne Gesamtpuffer |
+| Statusmeldung         | `StatusReport`       | Fortschritt/Problem von der Baustelle (Checkliste, Foto, Text) |
+| Ticket                | `Ticket`             | Aufgabe/Nacharbeit, einem Gewerk zugewiesen |
+| Basisplan             | `Baseline`           | Eingefrorener Soll-Stand für den Soll-Ist-Vergleich |
+| Kalender              | `WorkCalendar`       | Arbeitstage, Feiertage (bundeslandabhängig), Betriebsferien |
+| Takt                  | `Takt`               | Lean: Taktbereich und Taktzeit (spätere Phase) |
+
+## Funktionsumfang und Ausbaustufen
+
+### Phase 1 – MVP (Planung)
+- Projekte, Terminpläne, Vorgänge, Sammelvorgänge, Meilensteine anlegen
+- Gantt-Ansicht mit Drag & Drop (verschieben, Dauer ziehen, verknüpfen)
+- Abhängigkeiten: Ende-Anfang, Anfang-Anfang, Ende-Ende, Anfang-Ende, jeweils mit Versatz (positiv/negativ)
+- Arbeitskalender mit deutschen Feiertagen pro Bundesland
+- Netzplanberechnung (Vorwärts-/Rückwärtsrechnung), Gesamt- und freier Puffer, kritischer Pfad
+- Gewerke verwalten und Vorgängen zuordnen, Farbcodierung nach Gewerk
+- Export als PDF (Gantt) und XLSX
+- Benutzer, Organisationen, Rollen (Admin, Planer, Bearbeiter, Leser, Gewerk)
+
+### Phase 2 – Steuerung & Kollaboration
+- Echtzeit-Zusammenarbeit im selben Plan (Presence, Live-Updates, Konfliktbehandlung)
+- Basispläne und Soll-Ist-Vergleich (verzögert / im Plan / voraus)
+- Fortschrittserfassung in % oder über Checklisten
+- Statusmeldungen mit Fotos und Kommentaren
+- Ticketsystem für Gewerke (Aufgaben, Nacharbeiten, Mängel)
+- Mobile App (iOS/Android) mit **Offline-Modus** und späterer Synchronisation
+- Gewerke/Nachunternehmer per Einladungslink mit eingeschränkten Rechten
+- Benachrichtigungen (In-App, E-Mail, Push)
+
+### Phase 3 – Analyse & Risiko
+- Wirkkettenanalyse: „Was passiert, wenn Vorgang X um n Tage rutscht?“, betroffene Vorgänge und Meilensteine sowie verbleibender Puffer
+- Kollisionserkennung: Vertragstermine verletzt, Überlastung der Tagesbesetzung, fehlende Vorgänger an Schnittstellen
+- Planungsmodus / Szenarien: mehrere Planvarianten pro Projekt, Vergleich, Übernahme
+- Kapazitätsansicht: Ressourcenbedarf je Gewerk über die Zeit (Histogramm)
+- Dashboard pro Projekt und Multiprojekt-Übersicht (Ampel, Prognose Fertigstellung, gefährdete Meilensteine)
+
+### Phase 4 – Standards, Integrationen, Historie
+- Projektstandards / Vorlagen und Gewerkesequenzen mit zentraler Änderung
+- Import aus MS Project (XML), Primavera P6 (XER/XML), Asta Powerproject (soweit Format zugänglich)
+- Export nach MS Project XML, P6 XML
+- Offene REST-API und Power-BI-Anbindung (z. B. OData-Endpunkt oder Read-Replica)
+- Vollständiges Audit-Log: Wer hat wann was geändert, Zeitreise-Ansicht auf frühere Planstände
+- Abnahme durch Bauherrn (Freigabe-Workflow mit Protokoll)
+
+### Phase 5 – Optional / später
+- BIM-Integration (IFC, 4D-Verknüpfung von Bauteilen mit Vorgängen)
+- Lean Construction: Taktplanung, Wochenplanung, Last Planner, PPC-Kennzahl
+- KI-Funktionen: intelligenter Import (Struktur erkennen, Gewerke zuordnen), Hinweise auf Planungsfehler, Verzögerungsprognosen
+
+Neue Features immer einer Phase zuordnen. MVP nicht mit späteren Phasen überladen.
+
+## Technischer Stack (festgelegt, siehe `docs/adr/0001-stack-shared-hosting.md`)
+
+Zielumgebung ist **Shared Hosting bei all-inkl (Premium)**: PHP 8.5, MariaDB, SSL, Cronjobs.
+Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und kein PostgreSQL.
+
+- **Produktname:** Takto, erreichbar unter `https://takto.wbre.info`. Der Webserver zeigt auf `apps/api/public/`.
+- **Backend:** PHP (lokal/CI ab 8.3, Produktion 8.5), Laravel 13, Eloquent mit Migrationen.
+- **Datenbank:** MariaDB. Primärschlüssel als UUID v7. Tests laufen lokal gegen SQLite, in CI gegen MariaDB.
+- **Frontend Web:** TypeScript, React, Vite, TanStack Query, Zustand. Wird gebaut (lokal oder in CI) und als statische Dateien nach `apps/api/public/app/` ausgeliefert – auf dem Server läuft kein Node.
+- **UI:** Takto UI Kit in `packages/ui` (Tokens + CSS-Klassen `tk-…`), framework-neutral.
+- **Auth:** Sitzungs-Cookies (Laravel Sanctum, SPA-Modus). Zwei Anmeldewege: Microsoft Entra ID (OIDC) und E-Mail/Passwort. Ob Passwort-Login erlaubt ist, entscheidet die Organisation.
+- **Mandanten:** Ein Benutzerkonto kann mehreren Organisationen angehören (`memberships` mit Rolle). Jede Mandantentabelle hat `organization_id`; der Zugriff wird serverseitig über einen globalen Scope und Policies geprüft.
+- **Echtzeit:** Kein WebSocket. Clients fragen das Ereignisprotokoll (`schedule_events` mit fortlaufender Versionsnummer) im Abstand weniger Sekunden ab. Konflikte über Versionsnummern. Ein externer WebSocket-Dienst kann später ergänzt werden.
+- **Hintergrundarbeit:** Laravel-Scheduler und Datenbank-Queue, angestoßen per Cronjob.
+- **Dateien/Fotos:** Zunächst auf dem Webspace außerhalb von `public/` (Laravel-Storage), über Flysystem später auf S3-kompatiblen Speicher umstellbar.
+- **Mobile:** Zuerst als installierbare Web-App (PWA) mit IndexedDB für den Offline-Modus; React Native bleibt eine spätere Option.
+- **Hosting:** all-inkl (Deutschland), DSGVO.
+
+## Architekturregeln
+
+### Terminberechnung (Scheduling Engine)
+- Die Engine ist ein **eigenes, reines Modul** ohne DB- oder UI-Abhängigkeiten.
+- Eingabe: Vorgänge, Abhängigkeiten, Kalender, Projektstart. Ausgabe: frühe/späte Termine, Puffer, kritischer Pfad, Fehler (z. B. Zyklen).
+- Es gibt **zwei Implementierungen mit identischem Verhalten**: TypeScript in `packages/scheduling` (Web-Client und Offline) und PHP in `apps/api/app/Scheduling` (Server: Import, API, Benachrichtigungen). Der Server ist maßgeblich.
+- Beide laufen gegen dieselben Golden-Test-Fixtures in `packages/scheduling/fixtures/*.json`. Eine Änderung an der Engine ändert immer beide Implementierungen und die Fixtures im selben PR.
+- Zeitrechnung in **Arbeitstagen** auf Basis des Kalenders; Datumswerte als `YYYY-MM-DD` ohne Zeitzone speichern.
+- Zyklen in Abhängigkeiten werden erkannt und abgelehnt, nicht stillschweigend aufgelöst.
+- Jede Änderung an der Engine braucht Unit-Tests mit festen Beispielnetzplänen (Golden Tests).
+
+### Daten und Historie
+- Änderungen an Plänen werden als Ereignisse protokolliert (`ScheduleEvent`), damit Audit-Log, Zeitreise und Soll-Ist möglich sind.
+- Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
+- Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
+
+### Offline-Sync (Mobile)
+- Mobile-App erfasst nur Statusmeldungen, Fortschritt, Fotos und Tickets offline, keine Strukturänderungen am Plan.
+- Sync über Änderungslog mit Client-IDs (UUID v7) und Server-Zeitstempel; Konflikte: letzte Meldung gewinnt, beide bleiben in der Historie.
+
+### Import/Export
+- Jeder Importer liefert ein neutrales Zwischenformat (`ImportedSchedule`) und eine Liste von Warnungen.
+- Nichts wird beim Import stillschweigend verworfen: unbekannte Felder → Warnung.
+
+## Projektstruktur (Ziel)
+
+```
+apps/
+  api/            # Laravel-Backend; public/ ist das Stammverzeichnis des Webservers
+    app/Scheduling/   # Netzplan-Engine (PHP)
+    public/app/       # gebautes Web-Frontend (nicht eingecheckt)
+  web/            # Web-Frontend (React, Vite)
+packages/
+  scheduling/     # Netzplan-Engine (TypeScript) + gemeinsame Fixtures
+  ui/             # Takto UI Kit: tokens.json, tokens.css, takto.css, Komponenten-Beispiele
+docs/
+  adr/            # Architekturentscheidungen
+```
+
+Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporters`, `apps/mobile`.
+
+## Konventionen
+
+- Code, Bezeichner und Commit-Messages auf Englisch; UI-Texte auf Deutsch über i18n-Dateien (Englisch als zweite Sprache vorbereiten).
+- TypeScript `strict`, keine `any` ohne Begründung im Kommentar.
+- Kleine, fokussierte Pull Requests; jede neue Funktion mit Tests.
+- Architekturentscheidungen als kurze ADR in `docs/adr/` festhalten.
+- Keine Geheimnisse im Repo; `.env.example` pflegen.
+
+## Tests
+
+- `packages/scheduling`: Unit- und Golden-Tests, hohe Abdeckung (Ziel > 90 %).
+- API: Feature-Tests mit PHPUnit; lokal gegen SQLite, in CI gegen echte MariaDB.
+- Web: Komponententests für Gantt-Interaktionen, E2E-Tests (Playwright) für Kernabläufe: Projekt anlegen → Vorgänge → verknüpfen → exportieren.
+- Performance-Test: Plan mit 5.000 Vorgängen und 8.000 Abhängigkeiten muss in < 200 ms berechnet und flüssig gescrollt werden.
+
+## Nicht-funktionale Anforderungen
+
+- DSGVO-konform, Hosting in der EU, Auftragsverarbeitungsvertrag vorbereiten.
+- Sicherheitsniveau so planen, dass spätere Zertifizierungen (ISO 27001, TISAX) möglich sind: Audit-Logs, Rollenmodell, Verschlüsselung at rest und in transit, Backups.
+- Bedienbar für Bauleiter:innen ohne Terminplanungs-Schulung: wenige Klicks, klare Sprache, Tastaturkürzel für Power-User.
+- Mobile-App mit Handschuhen/draußen bedienbar: große Touch-Ziele, hoher Kontrast.
+
+## Arbeitsweise für Claude
+
+- Vor neuen Features prüfen, zu welcher Phase sie gehören, und die Phase im PR nennen.
+- Fachlogik (Terminberechnung, Puffer, Kalender) immer in der Engine (`packages/scheduling` und `apps/api/app/Scheduling`), nie in UI-Komponenten oder Controllern.
+- Oberflächen aus dem Takto UI Kit bauen (`packages/ui`, Regeln in `packages/ui/GUIDELINES.md`); keine festen Farbwerte in Komponenten.
+- Bei Unklarheit über Fachbegriffe das Glossar oben verwenden oder nachfragen, nicht raten.
+- Nach Änderungen Tests ausführen und Ergebnis nennen.
+- Diese Datei aktualisieren, wenn sich Stack, Struktur oder Regeln ändern.
