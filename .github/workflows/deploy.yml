@@ -47,20 +47,45 @@ jobs:
           # FTP does not create empty directories; Laravel needs these to exist.
           find storage bootstrap/cache -type d -exec touch {}/.keep \;
 
+      - name: Pack release
+        working-directory: apps/api
+        run: |
+          # One archive instead of thousands of single FTP transfers; .env travels separately.
+          zip -qr "$RUNNER_TEMP/release.zip" . \
+            -x '.env' -x '.env.*' -x '.git*' -x '*/.git*' -x 'tests/*' -x 'phpunit.xml' \
+            -x 'storage/logs/*.log' -x 'database/*.sqlite'
+          ls -lh "$RUNNER_TEMP/release.zip"
+
       - name: Upload release
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          local-dir: ./apps/api/
-          server-dir: ${{ vars.DEPLOY_PATH || './' }}
-          exclude: |
-            **/.git*
-            **/.git*/**
-            tests/**
-            phpunit.xml
+        working-directory: apps/api
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          test -n "$FTP_SERVER" -a -n "$FTP_USERNAME" -a -n "$FTP_PASSWORD" || { echo "FTP secrets are missing"; exit 1; }
+          base="ftp://$FTP_SERVER/${DEPLOY_PATH#/}"
+          base="${base%/}"
+          printf 'machine %s login %s password %s\n' "$FTP_SERVER" "$FTP_USERNAME" "$FTP_PASSWORD" > "$RUNNER_TEMP/netrc"
+          chmod 600 "$RUNNER_TEMP/netrc"
+          put() {
+            curl --silent --show-error --fail --ssl-reqd --netrc-file "$RUNNER_TEMP/netrc" \
+              --ftp-create-dirs --retry 4 --retry-all-errors --retry-delay 5 -T "$1" "$base/$2"
+          }
+          put .env .env
+          put public/ops-deploy.php public/ops-deploy.php
+          put "$RUNNER_TEMP/release.zip" release.zip
+          rm -f "$RUNNER_TEMP/netrc"
+
+      - name: Unpack release on the server
+        working-directory: apps/api
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://takto.wbre.info' }}
+        run: |
+          TOKEN=$(grep '^TAKTO_OPS_TOKEN=' .env | cut -d= -f2-)
+          echo "::add-mask::$TOKEN"
+          curl --fail-with-body --silent --show-error --max-time 300 -X POST -H "Authorization: Bearer $TOKEN" -H "X-Ops-Token: $TOKEN" "$APP_URL/ops-deploy.php"
 
       - name: Run database migrations
         working-directory: apps/api

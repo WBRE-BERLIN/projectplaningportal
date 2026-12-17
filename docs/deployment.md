@@ -1,7 +1,9 @@
 # Deployment auf all-inkl
 
-Die Anwendung wird vollständig in GitHub Actions gebaut (`.github/workflows/deploy.yml`) und per FTPS
-auf den Webspace geladen. Auf dem Server wird nichts installiert und kein Befehl ausgeführt; die
+Die Anwendung wird vollständig in GitHub Actions gebaut (`.github/workflows/deploy.yml`), als ein
+Archiv (`release.zip`) per FTPS auf den Webspace geladen und dort von `public/ops-deploy.php` entpackt.
+Einzeln übertragen sind die rund 7.500 Dateien zu langsam und brechen ab. Beim Entpacken werden die
+Code-Ordner ersetzt; `.env` und die Daten in `storage/` bleiben erhalten. Auf dem Server wird nichts installiert und kein Befehl ausgeführt; die
 Datenbank-Migrationen stößt die Pipeline über einen geschützten Aufruf (`POST /ops/migrate`) an.
 
 Stand: eingerichtet, aber noch nie gegen den echten Server gelaufen.
