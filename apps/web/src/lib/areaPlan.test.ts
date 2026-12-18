@@ -4,7 +4,7 @@ import { parseDay } from '@takto/scheduling';
 import { buildAreas, cardStatus, weeklyLoad } from './areaPlan';
 
 function task(id: string, kind: Task['kind'], parent_id: string | null, position: number): Task {
-  return { id, kind, parent_id, position, name: id, start_date: null, duration_days: kind === 'task' ? 1 : kind === 'group' ? null : 0, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0 };
+  return { id, kind, parent_id, position, name: id, start_date: null, duration_days: kind === 'task' ? 1 : kind === 'group' ? null : 0, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0, color: null, is_end: false, workers: null, steps: [], sequence_id: null };
 }
 function dates(early_start: string, early_finish: string): ComputedTask {
   return { early_start, early_finish, late_start: early_start, late_finish: early_finish, total_float_days: 0, free_float_days: 0, critical: false, deadline_overrun_days: null };
@@ -135,5 +135,14 @@ describe('lines stay put', () => {
     const after = buildAreas(row, { a: dates('2027-03-01', '2027-03-02'), b: dates('2027-03-08', '2027-03-09') }, null, new Set(), new Map([['a', 1], ['b', 1]]));
     expect(after[0].lanes).toBe(1);
     expect(after[0].items.map((item) => item.lane)).toEqual([0, 0]);
+  });
+});
+
+describe('weeklyLoad with weights', () => {
+  it('adds up the workers of the entries of a week', () => {
+    const monday = parseDay('2027-03-01')!;
+    const load = weeklyLoad([{ start: monday, finish: monday + 8, weight: 3 }, { start: monday + 7, finish: monday + 9, weight: 2 }, { start: monday, finish: monday }], monday, 2);
+    expect(load.counts).toEqual([4, 5]);
+    expect(load.peak).toBe(5);
   });
 });

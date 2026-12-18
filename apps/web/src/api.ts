@@ -93,7 +93,8 @@ export type Project = {
   number: string | null;
   /** `YYYY-MM-DD` */
   start_date: string;
-  schedules: { id: string; name: string }[];
+  /** `variant_of`: the live schedule this one is a variant (draft) of. */
+  schedules: { id: string; name: string; variant_of: string | null; description: string | null }[];
 } & ProjectCalendar;
 
 export interface Closure {
@@ -102,6 +103,8 @@ export interface Closure {
   /** First and last closed day, `YYYY-MM-DD`. */
   start_date: string;
   end_date: string;
+  /** "pause": no work. "info": only a note in the calendar. */
+  kind: 'pause' | 'info';
 }
 
 /** The work calendar of a project. */
@@ -141,9 +144,23 @@ export interface Task {
   trade_id: string | null;
   /** 0–100 as reported. Groups: see `ScheduleData.progress`. */
   progress_percent: number;
+  /** Milestones: a colour of their own, 1 to 8. */
+  color: number | null;
+  /** The milestone that ends the project. */
+  is_end: boolean;
+  workers: number | null;
+  /** Work steps of a task, acceptance criteria of a milestone. */
+  steps: Step[];
+  /** The sequence that placed this task. */
+  sequence_id: string | null;
 }
 
 /** FS = Ende-Anfang (EA), SS = Anfang-Anfang (AA), FF = Ende-Ende (EE), SF = Anfang-Ende (AE). */
+export interface Step {
+  text: string;
+  done?: boolean;
+}
+
 export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
 
 export interface Dependency {
@@ -172,6 +189,7 @@ export interface ComputedTask {
 export interface ScheduleData {
   id: string;
   name: string;
+  variant_of: string | null;
   version: number;
   project: { id: string; name: string; number: string | null; start_date: string } & ProjectCalendar;
   /** The work calendar in the shape the scheduling engine takes. */
@@ -233,7 +251,8 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
   return data as T;
 }
 
-export type DisruptionReason = 'weather' | 'material' | 'staff' | 'predecessor' | 'planning' | 'other';
+export type DisruptionReason = 'weather' | 'material' | 'staff' | 'predecessor' | 'planning' | 'rework' | 'other';
+export type ReportState = 'on_track' | 'delay' | 'disruption';
 
 /** A message from the site about one task. */
 export interface StatusReport {
@@ -244,6 +263,7 @@ export interface StatusReport {
   user_id: string | null;
   text: string | null;
   reason: DisruptionReason | null;
+  state: ReportState | null;
   /** Progress reported with this message, if any. */
   progress_percent: number | null;
   /** ISO 8601 with time. */
@@ -285,4 +305,59 @@ export interface AppNotification {
   read: boolean;
   /** ISO 8601 with time. */
   created_at: string;
+}
+
+/** A saved state of a schedule (Planungsstand). */
+export interface PlanVersion {
+  id: string;
+  name: string | null;
+  is_auto: boolean;
+  author: string | null;
+  task_count: number;
+  created_at: string;
+}
+
+export interface SequenceItem {
+  id: string;
+  name: string;
+  trade_id: string | null;
+  duration_days: number;
+  /** Working days after the start of the sequence, for packages without a predecessor. */
+  offset_days: number;
+  lane: number;
+  is_waiting: boolean;
+  steps: Step[];
+}
+
+/** A reusable run of work packages (Gewerkesequenz). */
+export interface Sequence {
+  id: string;
+  name: string;
+  default_duration: number;
+  items: SequenceItem[];
+  links: { id: string; predecessor_id: string; successor_id: string; type: DependencyType; lag_days: number }[];
+}
+
+/** One entry of a bulk create: `ref` names it for parents and links of the same request. */
+export interface NewEntry {
+  ref: string;
+  /** A ref of this request, the id of an existing group, or null for the top level. */
+  parent: string | null;
+  kind: TaskKind;
+  name: string;
+  start_date?: string | null;
+  duration_days?: number;
+  is_contractual?: boolean;
+  is_waiting?: boolean;
+  trade_id?: string | null;
+  color?: number | null;
+  workers?: number | null;
+  steps?: Step[];
+}
+
+export interface NewLink {
+  predecessor: string;
+  successor: string;
+  type?: DependencyType;
+  lag_days?: number;
 }

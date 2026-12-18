@@ -28,22 +28,22 @@ Regeln:
 | 0.10 | van Burik | Flüssige Bedienung in „Bereiche“ und „Gantt“: Änderungen erscheinen sofort (die Engine rechnet im Browser vor, der Server bestätigt), mehrere Züge hintereinander ohne Warten, Markierung an der Stelle, an der ein Doppelklick anlegt, sichtbare Anfasser für Dauer und Verknüpfung, Einträge bleiben beim Verschieben auf ihrer Linie |
 | 0.11 | Šimunić | Standardgewerke eines Hochbaus per Knopf, mit Richtwerten für Trocken- und Aushärtezeiten je Gewerk; am Vorgang schlägt Takto die Wartezeit seines Gewerks vor und setzt sie zwischen den Vorgang und seine Nachfolger |
 | 0.12 | Pantelić | Ansicht „Bereiche“: Meilensteine auf der Kopflinie ihres Bereichs, Zeile „Ereignisse“ für Meilensteine ohne Bereich, abgesetzte Kopfzeilen je Ebene, Kalenderwochen auch im Tagesmaßstab, Sprung von der Warnung zum verletzten Vertragstermin im Plan |
+| 1.0 | Kovač | Neue Planfläche nach dem Vorbild von Koppla: schlanke Leiste mit „Filter“, stufenlosem Maßstab und „Mehr“, Zeilen je Ebene, Karten mit mehr Angaben, Meilensteine als Flaggen; Seitenleiste zum Ansehen, Bearbeiten und Anlegen; Kontextmenüs, Tastaturkürzel, Auswahlrahmen und Mehrfachauswahl; Verknüpfen von Anfang oder Ende, Abhängigkeit per Klick ändern oder entfernen; Rückgängig auch für Anlegen und Löschen; Planungsstände („Plan wiederherstellen“), Planungsmodus mit Varianten, Sequenzen, Projektpause und Infozeitraum, Meldung „Planmäßig / Verzögerung / Störung“; Löschen nie mehr als Knopf |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Kovač (Niko Kovač)
-2. Deisler (Sebastian Deisler)
-3. Rekdal (Kjetil Rekdal)
-4. Sverrisson (Eyjólfur Sverrisson)
-5. Horr (Lorenz Horr)
-6. Kliemann (Uwe Kliemann)
-7. Sidka (Wolfgang Sidka)
-8. Granitza (Karl-Heinz Granitza)
-9. Brück (Holger Brück)
-10. Nigbur (Norbert Nigbur)
+1. Deisler (Sebastian Deisler)
+2. Rekdal (Kjetil Rekdal)
+3. Sverrisson (Eyjólfur Sverrisson)
+4. Horr (Lorenz Horr)
+5. Kliemann (Uwe Kliemann)
+6. Sidka (Wolfgang Sidka)
+7. Granitza (Karl-Heinz Granitza)
+8. Brück (Holger Brück)
+9. Nigbur (Norbert Nigbur)
 
 Ist die Liste aufgebraucht, wird sie mit weiteren Hertha-Spielern verlängert.

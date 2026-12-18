@@ -55,4 +55,12 @@ describe('History', () => {
     history.record(step([], 'b'));
     expect(calls).toBe(1);
   });
+
+  it('forgets every step when the plan was replaced as a whole', async () => {
+    const history = new History();
+    history.record({ undo: async () => undefined, redo: async () => undefined });
+    await history.undo();
+    history.clear();
+    expect(history.snapshot()).toEqual({ canUndo: false, canRedo: false });
+  });
 });

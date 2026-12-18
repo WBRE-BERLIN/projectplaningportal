@@ -138,15 +138,15 @@ export function cardStatus(progress: number, start: number, finish: number, toda
 }
 
 /**
- * How many entries are in work in each calendar week. `firstDay` is the Monday the count begins
+ * How many entries (or, with `weight`, how many workers) are in work in each calendar week. `firstDay` is the Monday the count begins
  * on; an entry counts in every week it touches.
  */
-export function weeklyLoad(items: { start: number; finish: number }[], firstDay: number, weeks: number): { counts: number[]; peak: number } {
+export function weeklyLoad(items: { start: number; finish: number; weight?: number }[], firstDay: number, weeks: number): { counts: number[]; peak: number } {
   const counts = new Array<number>(Math.max(0, weeks)).fill(0);
   for (const item of items) {
     const from = Math.max(0, Math.floor((item.start - firstDay) / 7));
     const to = Math.min(counts.length - 1, Math.floor((item.finish - firstDay) / 7));
-    for (let week = from; week <= to; week++) counts[week]++;
+    for (let week = from; week <= to; week++) counts[week] += item.weight ?? 1;
   }
   return { counts, peak: counts.reduce((max, count) => Math.max(max, count), 0) };
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ScheduleData, Task } from '../api';
-import { recompute, withLinkAdded, withTaskChanged } from './localPlan';
+import { isLocal, recompute, withLinkAdded, withLinks, withTaskAdded, withTaskChanged, withTasksRemoved } from './localPlan';
 
 function task(id: string, duration_days: number, extra: Partial<Task> = {}): Task {
-  return { id, kind: 'task', parent_id: null, position: 0, name: id, start_date: null, duration_days, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0, ...extra };
+  return { id, kind: 'task', parent_id: null, position: 0, name: id, start_date: null, duration_days, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0, color: null, is_end: false, workers: null, steps: [], sequence_id: null, ...extra };
 }
 
 function schedule(tasks: Task[], links: [string, string][]): ScheduleData {
@@ -44,5 +44,31 @@ describe('local plan', () => {
     expect(linked.computed.tasks.c.early_start).toBe('2027-03-11');
     expect(withLinkAdded(linked, 'c', 'a')).toBe(linked);
     expect(withLinkAdded(linked, 'b', 'c')).toBe(linked);
+  });
+
+  it('adds an entry ahead of the server and marks it as not yet saved', () => {
+    const data = schedule([task('a', 2)], []);
+    const next = withTaskAdded(data, task('local-x', 3));
+    expect(next.tasks).toHaveLength(2);
+    expect(next.computed.tasks['local-x'].early_finish).toBe('2027-03-03');
+    expect(isLocal('local-x')).toBe(true);
+    expect(isLocal('a')).toBe(false);
+  });
+
+  it('removes entries with what lies below them and with their links', () => {
+    const group = task('g', 0, { kind: 'group', duration_days: null });
+    const data = schedule([group, task('a', 2, { parent_id: 'g' }), task('b', 3), task('c', 1)], [['a', 'b'], ['b', 'c']]);
+    const next = withTasksRemoved(data, new Set(['g']));
+    expect(next.tasks.map((entry) => entry.id)).toEqual(['b', 'c']);
+    expect(next.dependencies.map((link) => link.id)).toEqual(['b-c']);
+    expect(next.computed.tasks.b.early_start).toBe('2027-03-01');
+  });
+
+  it('changes the kind of a link and works the dates out anew', () => {
+    const data = schedule([task('a', 2), task('b', 3)], [['a', 'b']]);
+    expect(data.computed.tasks.b.early_start).toBe('2027-03-03');
+    const next = withLinks(data, (links) => links.map((link) => ({ ...link, type: 'SS' as const })));
+    expect(next.computed.tasks.b.early_start).toBe('2027-03-01');
+    expect(withLinks(next, () => []).dependencies).toHaveLength(0);
   });
 });

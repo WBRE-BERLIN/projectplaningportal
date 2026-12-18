@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, upload, type DisruptionReason, type StatusReport, type Task } from '../api';
+import { api, ApiError, upload, type DisruptionReason, type ReportState, type StatusReport, type Task } from '../api';
+import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon, initials } from '../components/ui';
 import { errorText, t } from '../i18n/de';
 import { downscalePhoto } from '../lib/photo';
 import { formatDateTime } from '../lib/site';
 
 export const MAX_REPORT_PHOTOS = 6;
-const REASONS: DisruptionReason[] = ['weather', 'material', 'staff', 'predecessor', 'planning', 'other'];
+const REASONS: DisruptionReason[] = ['staff', 'material', 'rework', 'weather', 'predecessor', 'planning', 'other'];
+const STATES: ReportState[] = ['on_track', 'delay', 'disruption'];
 
 /** Every status report of a schedule, newest first. */
 export function useReports(scheduleId: string) {
@@ -43,10 +45,12 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
   const mine = useMemo(() => (reports.data ?? []).filter((report) => report.task_id === task.id), [reports.data, task.id]);
   const [text, setText] = useState('');
   const [reason, setReason] = useState<DisruptionReason | ''>('');
+  const [state, setState] = useState<ReportState | ''>('');
   const [progress, setProgress] = useState('');
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const [asking, setAsking] = useState<string | null>(null);
   const milestone = task.kind === 'milestone';
 
   // Preview addresses live as long as the dialog.
@@ -65,7 +69,8 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     mutationFn: async () => {
       const form = new FormData();
       if (text.trim() !== '') form.append('text', text.trim());
-      if (reason !== '') form.append('reason', reason);
+      if (state !== '') form.append('state', state);
+      if (reason !== '' && state !== 'on_track') form.append('reason', reason);
       if (progress !== '') form.append('progress_percent', progress);
       for (const photo of photos) form.append('photos[]', await downscalePhoto(photo.file));
       await upload('/tasks/' + task.id + '/reports', form);
@@ -75,6 +80,7 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     onSuccess: () => {
       setText('');
       setReason('');
+      setState('');
       setProgress('');
       setPhotos([]);
     },
@@ -105,7 +111,10 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     send.mutate();
   }
 
-  const empty = text.trim() === '' && reason === '' && progress === '' && photos.length === 0;
+  const empty = text.trim() === '' && reason === '' && state === '' && progress === '' && photos.length === 0;
+  // A delay or disruption names its cause; "other" has to be explained.
+  const troubled = state === 'delay' || state === 'disruption';
+  const incomplete = troubled && (reason === '' || (reason === 'other' && text.trim() === ''));
   const progressValid = progress === '' || (/^\d{1,3}$/.test(progress) && Number(progress) <= 100);
 
   return (
@@ -123,14 +132,21 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
           <ErrorMessage>{error}</ErrorMessage>
           {canReport && (
             <form className="tk-stack" onSubmit={submit} aria-label={t.reports.newTitle}>
+              <div className="tk-seg" role="group" aria-label={t.reports.state}>
+                {STATES.map((option) => (
+                  <button key={option} type="button" aria-pressed={state === option} data-testid={`state-${option}`} onClick={() => setState(state === option ? '' : option)}>
+                    {t.reports.states[option]}
+                  </button>
+                ))}
+              </div>
               <label className="tk-field">
                 <span className="tk-label">{t.reports.text}</span>
                 <textarea className="tk-textarea" maxLength={5000} placeholder={t.reports.textPlaceholder} value={text} onChange={(e) => setText(e.target.value)} />
               </label>
               <div className="tk-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                <label className="tk-field tk-grow" style={{ minWidth: 200 }}>
-                  <span className="tk-label">{t.reports.reason}</span>
-                  <select className="tk-input" value={reason} onChange={(e) => setReason(e.target.value as DisruptionReason | '')}>
+                <label className="tk-field tk-grow" style={{ minWidth: 200, display: state === 'on_track' ? 'none' : undefined }}>
+                  <span className="tk-label">{troubled ? t.reports.cause : t.reports.reason}</span>
+                  <select className="tk-input" value={reason} required={troubled} onChange={(e) => setReason(e.target.value as DisruptionReason | '')}>
                     <option value="">{t.reports.noReason}</option>
                     {REASONS.map((r) => (
                       <option key={r} value={r}>
@@ -190,7 +206,7 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                 </button>
               )}
               <div className="tk-row" style={{ justifyContent: 'flex-end' }}>
-                <button className="tk-btn tk-btn--primary" disabled={send.isPending || empty || !progressValid}>
+                <button className="tk-btn tk-btn--primary" disabled={send.isPending || empty || !progressValid || incomplete} title={incomplete ? t.reports.causeNeeded : undefined}>
                   {send.isPending ? t.reports.sending : t.reports.send}
                 </button>
               </div>
@@ -215,19 +231,14 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                         <b>{report.author ?? t.reports.unknownAuthor}</b> <span className="tk-caption">{formatDateTime(report.created_at)}</span>
                       </span>
                       {(canDelete || (userId !== undefined && report.user_id === userId)) && (
-                        <button
-                          className="tk-btn tk-btn--icon tk-btn--ghost"
-                          aria-label={t.reports.delete}
-                          title={t.reports.delete}
-                          disabled={remove.isPending}
-                          onClick={() => window.confirm(t.reports.confirmDelete) && remove.mutate(report.id)}
-                        >
-                          <Icon name="trash" />
+                        <button className="tk-textbtn tk-textbtn--danger" disabled={remove.isPending} onClick={() => setAsking(report.id)}>
+                          {t.reports.delete}
                         </button>
                       )}
                     </div>
-                    {(report.reason !== null || report.progress_percent !== null) && (
+                    {(report.reason !== null || report.progress_percent !== null || report.state) && (
                       <div className="tk-row" style={{ flexWrap: 'wrap', marginTop: 'var(--space-1)' }}>
+                        {report.state && <span className={'tk-badge ' + (report.state === 'on_track' ? 'tk-badge--ok' : report.state === 'delay' ? 'tk-badge--warn' : 'tk-badge--danger')}>{t.reports.states[report.state]}</span>}
                         {report.reason !== null && (
                           <span className="tk-badge tk-badge--warn">
                             <Icon name="alert" />
@@ -263,6 +274,17 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
           </button>
         </div>
       </div>
+      {asking && (
+        <ConfirmDialog
+          title={t.reports.confirmDelete}
+          confirmLabel={t.reports.delete}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            remove.mutate(asking);
+            setAsking(null);
+          }}
+        />
+      )}
     </div>
   );
 }

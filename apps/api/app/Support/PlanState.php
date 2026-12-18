@@ -52,6 +52,7 @@ class PlanState
     {
         $existing = Task::withTrashed()->where('schedule_id', $schedule->id)->get()->keyBy('id');
         $keep = [];
+        $late = [];
         foreach ($state['tasks'] as $row) {
             $task = $existing->get($row['id']);
             if ($task === null) {
@@ -62,8 +63,17 @@ class PlanState
             }
             $task->fill(array_intersect_key($row, array_flip([...self::FIELDS, ...$also])));
             $task->deleted_at = null;
+            // A group may come after what is in it: its entries wait for it without a parent.
+            $parent = $task->parent_id;
+            if ($parent !== null && ! isset($keep[$parent]) && ! $existing->has($parent)) {
+                $task->parent_id = null;
+                $late[$row['id']] = $parent;
+            }
             $task->save();
             $keep[$row['id']] = true;
+        }
+        foreach ($late as $id => $parent) {
+            Task::query()->whereKey($id)->update(['parent_id' => isset($keep[$parent]) ? $parent : null]);
         }
         Task::query()->where('schedule_id', $schedule->id)->whereNotIn('id', array_keys($keep))->delete();
         Dependency::query()->where('schedule_id', $schedule->id)->delete();

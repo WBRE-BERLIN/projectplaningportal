@@ -2,16 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Project, type Session } from '../api';
-import { ErrorMessage, Icon } from '../components/ui';
+import { ErrorMessage } from '../components/ui';
 import { errorText, t } from '../i18n/de';
 import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
-import { AreaPlan } from './AreaPlan';
+import { ConfirmDialog } from '../components/Confirm';
+import { Board } from './Board';
+import { PlanBar, type MenuEntry } from './BoardParts';
+import { planningModeOf, VariantBar } from './PlanExtras';
 import { CalendarDialog } from './CalendarDialog';
 import { Gantt } from './Gantt';
 import { LiveBar } from './Live';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
-import { ExportButtons, FilterBar } from './ScheduleTools';
+import { FilterBar } from './ScheduleTools';
 import { ShareDialog } from './ShareDialog';
 import { SiteList } from './SiteList';
 import { TicketsView } from './Tickets';
@@ -38,6 +41,9 @@ export function ProjectPage({ session }: { session: Session }) {
   // The baseline to compare with; null: the newest.
   const [baselineId, setBaselineId] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  // The bar with the variants; always there while a variant is open.
+  const [variants, setVariants] = useState(false);
+  const [asking, setAsking] = useState<{ title: string; label: string; run: () => void } | null>(null);
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
   const refresh = () =>
@@ -67,7 +73,8 @@ export function ProjectPage({ session }: { session: Session }) {
   const p = project.data;
   const current = p.schedules.find((s) => s.id === scheduleId);
   if (!current) {
-    return p.schedules.length > 0 ? <Navigate to={`/projekte/${p.id}/${p.schedules[0].id}${viewQuery}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
+    const first = p.schedules.find((s) => !s.variant_of) ?? p.schedules[0];
+    return first ? <Navigate to={`/projekte/${p.id}/${first.id}${viewQuery}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
   }
 
   function addSchedule() {
@@ -90,11 +97,15 @@ export function ProjectPage({ session }: { session: Session }) {
   }
 
   function deleteSchedule(id: string, name: string) {
-    if (!window.confirm(t.schedule.confirmDelete(name))) return;
-    action.mutate(async () => {
-      await api('DELETE', `/schedules/${id}`);
-      await refresh();
-      navigate(`/projekte/${p.id}`);
+    setAsking({
+      title: t.schedule.confirmDelete(name),
+      label: t.schedule.delete,
+      run: () =>
+        action.mutate(async () => {
+          await api('DELETE', `/schedules/${id}`);
+          await refresh();
+          navigate(`/projekte/${p.id}`);
+        }),
     });
   }
 
@@ -109,117 +120,104 @@ export function ProjectPage({ session }: { session: Session }) {
   }
 
   function deleteProject() {
-    if (!window.confirm(t.projects.confirmDelete(p.name))) return;
-    action.mutate(async () => {
-      await api('DELETE', `/projects/${p.id}`);
-      await client.invalidateQueries({ queryKey: ['projects'] });
-      navigate('/');
+    setAsking({
+      title: t.projects.confirmDelete(p.name),
+      label: t.projects.delete,
+      run: () =>
+        action.mutate(async () => {
+          await api('DELETE', `/projects/${p.id}`);
+          await client.invalidateQueries({ queryKey: ['projects'] });
+          navigate('/');
+        }),
     });
   }
 
+  const planning = planningModeOf(p, current);
+  const liveId = current.variant_of ?? current.id;
+  const liveSchedules = p.schedules.filter((s) => !s.variant_of);
+  const open = (id: string) => {
+    setBaselineId(null);
+    navigate(`/projekte/${p.id}/${id}${viewQuery}`);
+  };
+  const show = (ansicht: string) => setSearch({ ansicht }, { replace: true });
+  const exportBase = `/api/schedules/${current.id}/export`;
+  // Everything that is not needed all the time lives behind "Mehr".
+  const more: MenuEntry[] = [
+    { heading: t.board.views },
+    { label: t.schedule.viewAreas, checked: view === 'areas', onClick: () => show('bereiche') },
+    { label: t.schedule.viewGantt, checked: view === 'gantt', onClick: () => show('gantt') },
+    { label: t.schedule.viewTable, checked: view === 'table', onClick: () => show('tabelle') },
+    { label: t.schedule.viewTickets, checked: view === 'tickets', onClick: () => show('tickets') },
+    { label: t.schedule.viewSite, checked: view === 'site', onClick: () => show('baustelle') },
+    'sep',
+    { heading: t.board.schedules },
+    ...liveSchedules.map((s) => ({ label: s.name, checked: s.id === liveId, onClick: () => open(s.id) })),
+    ...(rights.canPlan
+      ? ([
+          { label: t.schedule.add, icon: 'plus', onClick: addSchedule },
+          { label: t.schedule.rename, icon: 'edit', onClick: () => renameSchedule(current.id, current.name) },
+          ...(liveSchedules.length > 1 && !planning ? [{ label: t.schedule.delete, danger: true, onClick: () => deleteSchedule(current.id, current.name) }] : []),
+        ] satisfies MenuEntry[])
+      : []),
+    'sep',
+    { heading: t.exports.title },
+    { label: t.exports.pdfA3, icon: 'download', href: `${exportBase}.pdf?format=a3` },
+    { label: t.exports.pdfA4, icon: 'download', href: `${exportBase}.pdf?format=a4` },
+    { label: t.exports.xlsx, icon: 'download', href: `${exportBase}.xlsx` },
+    'sep',
+    { heading: t.board.project },
+    { label: t.calendar.open, icon: 'calendar', onClick: () => setCalendarOpen(true) },
+    ...(rights.canPlan
+      ? ([
+          { label: t.share.open, icon: 'user', onClick: () => setSharing(true) },
+          { label: t.projects.edit, icon: 'edit', onClick: () => setEditing(true) },
+          { label: t.projects.duplicate, icon: 'copy', onClick: duplicateProject },
+          { label: t.projects.delete, danger: true, onClick: deleteProject },
+        ] satisfies MenuEntry[])
+      : []),
+  ];
+  const title = liveSchedules.length > 1 || planning ? `${p.name} · ${current.name}` : p.name;
+  const live = <LiveBar key={current.id} scheduleId={current.id} />;
+
   return (
-    <div className="tk-stack" style={{ gap: 'var(--space-4)' }}>
-      <div className="tk-row tk-row--between">
-        <div>
-          <div className="tk-crumbs">
-            <Link to="/" style={{ color: 'inherit' }}>
-              {t.projects.title}
-            </Link>
-            <Icon name="right" />
-            {p.number && <span className="tk-mono">{p.number}</span>}
-          </div>
-          <h1 className="tk-h">{p.name}</h1>
-        </div>
-        <div className="tk-row">
-          <button className="tk-btn" onClick={() => setCalendarOpen(true)}>
-            <Icon name="calendar" />
-            {t.calendar.open}
-          </button>
-          {rights.canPlan && (
-            <>
-              <button className="tk-btn" onClick={() => setSharing(true)}>
-                <Icon name="user" />
-                {t.share.open}
-              </button>
-              <button className="tk-btn" onClick={() => setEditing(true)}>
-                <Icon name="edit" />
-                {t.projects.edit}
-              </button>
-              <button className="tk-btn" title={t.projects.duplicateHint} onClick={duplicateProject}>
-                <Icon name="copy" />
-                {t.projects.duplicate}
-              </button>
-              <button className="tk-btn tk-btn--danger" onClick={deleteProject}>
-                <Icon name="trash" />
-                {t.projects.delete}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      <div className="tk-row tk-row--between" style={{ borderBottom: '1px solid var(--line)', alignItems: 'flex-end' }}>
-        <nav className="tk-tabs" style={{ borderBottom: 0 }}>
-          {p.schedules.map((s) => (
-            <Link key={s.id} onClick={() => setBaselineId(null)} to={`/projekte/${p.id}/${s.id}${viewQuery}`} aria-current={s.id === current.id ? 'page' : undefined}>
-              {s.name}
-            </Link>
-          ))}
-        </nav>
-        {rights.canPlan && (
-          <div className="tk-row" style={{ paddingBottom: 'var(--space-1)' }}>
-            <button className="tk-btn tk-btn--ghost" onClick={() => renameSchedule(current.id, current.name)}>
-              <Icon name="edit" />
-              {t.schedule.rename}
-            </button>
-            {p.schedules.length > 1 && (
-              <button className="tk-btn tk-btn--ghost" onClick={() => deleteSchedule(current.id, current.name)}>
-                <Icon name="trash" />
-                {t.schedule.delete}
-              </button>
-            )}
-            <button className="tk-btn tk-btn--ghost" onClick={addSchedule}>
-              <Icon name="plus" />
-              {t.schedule.add}
-            </button>
-          </div>
-        )}
-      </div>
+    <div className={'tk-pbwrap' + (view === 'areas' ? ' tk-pbwrap--fill' : '')}>
       <ErrorMessage>{error}</ErrorMessage>
-      <div className="tk-row tk-row--between">
-        <div className="tk-row">
-          <div className="tk-seg" role="group" aria-label={t.schedule.view}>
-            <button aria-pressed={view === 'areas'} onClick={() => setSearch({ ansicht: 'bereiche' }, { replace: true })}>
-              {t.schedule.viewAreas}
-            </button>
-            <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
-              {t.schedule.viewGantt}
-            </button>
-            <button aria-pressed={view === 'table'} onClick={() => setSearch({ ansicht: 'tabelle' }, { replace: true })}>
-              {t.schedule.viewTable}
-            </button>
-            <button aria-pressed={view === 'tickets'} onClick={() => setSearch({ ansicht: 'tickets' }, { replace: true })}>
-              {t.schedule.viewTickets}
-            </button>
-            <button aria-pressed={view === 'site'} onClick={() => setSearch({ ansicht: 'baustelle' }, { replace: true })}>
-              {t.schedule.viewSite}
-            </button>
-          </div>
-          {view !== 'tickets' && view !== 'site' && <FilterBar filter={filter} onChange={setFilter} />}
-          <LiveBar key={current.id} scheduleId={current.id} />
-        </div>
-        {view !== 'tickets' && view !== 'site' && <ExportButtons scheduleId={current.id} />}
-      </div>
-      {view === 'tickets' ? (
-        <TicketsView project={p} session={session} />
-      ) : view === 'site' ? (
-        <SiteList key={current.id} scheduleId={current.id} userId={session.user.id} />
-      ) : view === 'gantt' ? (
-        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
-      ) : view === 'table' ? (
-        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
+      {view === 'areas' ? (
+        <Board
+          key={current.id}
+          scheduleId={current.id}
+          title={title}
+          canEdit={rights.canEdit}
+          userId={session.user.id}
+          filter={filter}
+          onFilter={setFilter}
+          baselineId={baselineId}
+          onBaseline={setBaselineId}
+          more={more}
+          right={live}
+          planning={planning}
+          onPlanning={() => setVariants(true)}
+          onLeavePlanning={() => {
+            setVariants(false);
+            if (planning) open(liveId);
+          }}
+          onProjectChanged={refresh}
+        />
       ) : (
-        <AreaPlan key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} userId={session.user.id} baselineId={baselineId} />
+        <>
+          <PlanBar title={title} more={more} center={view === 'gantt' || view === 'table' ? <FilterBar filter={filter} onChange={setFilter} /> : undefined} right={live} planning={planning} onLeavePlanning={() => open(liveId)} />
+          {view === 'tickets' ? (
+            <TicketsView project={p} session={session} />
+          ) : view === 'site' ? (
+            <SiteList key={current.id} scheduleId={current.id} userId={session.user.id} />
+          ) : view === 'gantt' ? (
+            <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
+          ) : (
+            <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
+          )}
+        </>
       )}
+      {(planning || variants) && <VariantBar project={p} current={current} canPlan={rights.canPlan} onOpen={open} onChanged={refresh} />}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
       {sharing && <ShareDialog project={p} onClose={() => setSharing(false)} />}
       {editing && (
@@ -229,6 +227,17 @@ export function ProjectPage({ session }: { session: Session }) {
           onSaved={() => {
             setEditing(false);
             void refresh();
+          }}
+        />
+      )}
+      {asking && (
+        <ConfirmDialog
+          title={asking.title}
+          confirmLabel={asking.label}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            asking.run();
+            setAsking(null);
           }}
         />
       )}

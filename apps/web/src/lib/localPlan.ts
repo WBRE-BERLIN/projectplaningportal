@@ -52,7 +52,7 @@ export function recompute(data: Pick<ScheduleData, 'project' | 'calendar' | 'tas
   };
 }
 
-type Changes = Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'is_waiting' | 'trade_id'>>;
+type Changes = Partial<Omit<Task, 'id' | 'kind'>>;
 
 /** The schedule with one entry changed and the dates worked out anew. */
 export function withTaskChanged(data: ScheduleData, taskId: string, changes: Changes): ScheduleData {
@@ -66,10 +66,41 @@ export function withTaskChanged(data: ScheduleData, taskId: string, changes: Cha
 }
 
 /** The schedule with one more link (finish-to-start, no lag), as the server creates it. */
-export function withLinkAdded(data: ScheduleData, predecessor_id: string, successor_id: string): ScheduleData {
+export function withLinkAdded(data: ScheduleData, predecessor_id: string, successor_id: string, type: Dependency['type'] = 'FS'): ScheduleData {
   if (data.dependencies.some((dependency) => dependency.predecessor_id === predecessor_id && dependency.successor_id === successor_id)) return data;
-  const link = { id: `local-${predecessor_id}-${successor_id}`, predecessor_id, successor_id, type: 'FS', lag_days: 0 } as Dependency;
+  const link: Dependency = { id: `local-${predecessor_id}-${successor_id}`, predecessor_id, successor_id, type, lag_days: 0 };
   return recomputed({ ...data, dependencies: [...data.dependencies, link] }, data);
+}
+
+/** The schedule with one more entry, shown until the server has created it. Its id begins with "local-". */
+export function withTaskAdded(data: ScheduleData, task: Task): ScheduleData {
+  return recomputed({ ...data, tasks: [...data.tasks, task] }, data);
+}
+
+/** Whether an entry is only shown ahead of the server's answer and cannot be changed yet. */
+export function isLocal(id: string): boolean {
+  return id.startsWith('local-');
+}
+
+/** The schedule without these entries and the links that touch them. */
+export function withTasksRemoved(data: ScheduleData, ids: ReadonlySet<string>): ScheduleData {
+  const gone = new Set(ids);
+  // Whatever sits below a removed group goes with it.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const task of data.tasks) {
+      if (task.parent_id !== null && gone.has(task.parent_id) && !gone.has(task.id)) {
+        gone.add(task.id);
+        grew = true;
+      }
+    }
+  }
+  return recomputed({ ...data, tasks: data.tasks.filter((task) => !gone.has(task.id)), dependencies: data.dependencies.filter((link) => !gone.has(link.predecessor_id) && !gone.has(link.successor_id)) }, data);
+}
+
+/** The schedule with some links changed or removed. */
+export function withLinks(data: ScheduleData, change: (links: Dependency[]) => Dependency[]): ScheduleData {
+  return recomputed({ ...data, dependencies: change(data.dependencies) }, data);
 }
 
 /** Keeps what is on screen when the change cannot be calculated (a cycle): the server will refuse it. */

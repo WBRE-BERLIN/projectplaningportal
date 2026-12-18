@@ -37,6 +37,19 @@ const paths = {
   undo: 'M8 5L3 10l5 5M3 10h11a5 5 0 0 1 0 10h-4',
   redo: 'M16 5l5 5-5 5M21 10H10a5 5 0 0 0 0 10h4',
   chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  more: 'M12 5v.5M12 12v.5M12 19v.5',
+  info: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+  filter: 'M4 6h16M7 12h10M10 18h4',
+  minus: 'M5 12h14',
+  layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
+  cut: 'M6 9a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM8.5 7.5L20 19M8.5 16.5L20 5',
+  paste: 'M9 4h6v3H9zM9 5H6v15h12V5h-3',
+  history: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2',
+  flag: 'M5 21V4h11l-2 4 2 4H5',
+  pause: 'M8 5v14M16 5v14',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6z',
+  keyboard: 'M3 6h18v12H3zM7 10h.5M11 10h.5M15 10h.5M7 14h10',
+  target: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {

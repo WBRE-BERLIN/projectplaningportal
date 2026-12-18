@@ -223,6 +223,24 @@ class PlanStateTest extends TestCase
         $this->assertEqualsCanonicalizing(['Rohbau', 'Abdichtung Dach'], array_column($this->plan()['tasks'], 'name'));
     }
 
+    public function test_a_variant_copies_entries_that_were_created_before_their_area(): void
+    {
+        // The task is older than the area it was moved into, so it comes first in every state.
+        $task = $this->task(['kind' => 'task', 'name' => 'Estrich']);
+        $area = $this->task(['kind' => 'group', 'name' => 'EG']);
+        $this->postJson("/api/tasks/$task/move", ['parent_id' => $area, 'position' => 0])->assertOk();
+
+        $variant = $this->postJson("/api/schedules/$this->schedule/variants", ['name' => 'Variante'])->assertCreated()->json('id');
+        $copy = collect($this->plan($variant)['tasks']);
+        $this->assertSame($copy->firstWhere('name', 'EG')['id'], $copy->firstWhere('name', 'Estrich')['parent_id']);
+
+        // The same holds when a saved state is brought back after the area was deleted.
+        $version = $this->postJson("/api/schedules/$this->schedule/versions", ['name' => 'Stand'])->assertCreated()->json('version.id');
+        $this->deleteJson("/api/tasks/$area")->assertOk();
+        $this->postJson("/api/versions/$version/restore")->assertOk();
+        $this->assertSame($area, collect($this->plan()['tasks'])->firstWhere('id', $task)['parent_id']);
+    }
+
     public function test_only_planners_create_variants_and_the_live_plan_cannot_go_live(): void
     {
         $this->postJson("/api/schedules/$this->schedule/live")->assertStatus(422)->assertJsonPath('message', 'not_a_variant');
