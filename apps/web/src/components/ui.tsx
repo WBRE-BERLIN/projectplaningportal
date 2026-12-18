@@ -32,6 +32,8 @@ const paths = {
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z',
   ticket: 'M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z',
   left: 'M15 6l-6 6 6 6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  copy: 'M8 8h11v12H8zM5 16V4h11',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {

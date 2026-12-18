@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api, type Session } from '../api';
 import { t } from '../i18n/de';
 import { release } from '../release';
@@ -71,6 +71,10 @@ function OrgSwitcher({ session }: { session: Session }) {
 
 export function Shell({ session }: { session: Session }) {
   const current = session.organizations.find((o) => o.id === session.current_organization_id);
+  // On narrow screens the side bar is a drawer; any navigation closes it.
+  const [menu, setMenu] = useState(false);
+  const location = useLocation();
+  useEffect(() => setMenu(false), [location]);
 
   async function logout() {
     await api('POST', '/logout');
@@ -79,7 +83,8 @@ export function Shell({ session }: { session: Session }) {
   }
 
   return (
-    <div className="tk-shell" style={{ minHeight: '100vh' }}>
+    <div className={'tk-shell' + (menu ? ' tk-shell--menu' : '')} style={{ minHeight: '100vh' }}>
+      {menu && <div className="tk-shell__veil" onClick={() => setMenu(false)} />}
       <aside className="tk-side">
         <div style={{ padding: 'var(--space-1) var(--space-2) var(--space-3)' }}>
           <Logo />
@@ -112,6 +117,9 @@ export function Shell({ session }: { session: Session }) {
         </span>
       </aside>
       <header className="tk-top">
+        <button className="tk-btn tk-btn--icon tk-btn--ghost tk-top__menu" aria-label={t.nav.menu} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <Icon name="menu" />
+        </button>
         <div className="tk-crumbs">
           <b>{current?.name ?? 'Takto'}</b>
         </div>
@@ -119,7 +127,7 @@ export function Shell({ session }: { session: Session }) {
         {current && <NotificationBell key={current.id} />}
         <button className="tk-btn tk-btn--ghost" onClick={logout}>
           <Icon name="logout" />
-          {t.nav.logout}
+          <span className="tk-top__wide">{t.nav.logout}</span>
         </button>
       </header>
       <main className="tk-main" style={{ overflow: 'auto' }}>

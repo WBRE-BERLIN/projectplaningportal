@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { api, ApiError, type ComputedTask, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { useEffect, useState } from 'react';
+import { api, ApiError, setBaseVersion, type ComputedTask, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
@@ -32,6 +32,8 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
     // Keeps the plan on screen while another baseline loads.
     placeholderData: (previous) => previous,
   });
+  const version = schedule.data?.version ?? null;
+  useEffect(() => setBaseVersion(version), [version]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);

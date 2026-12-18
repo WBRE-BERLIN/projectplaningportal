@@ -1,0 +1,16 @@
+{
+  "name": "Takto",
+  "short_name": "Takto",
+  "description": "Bauterminpläne planen, steuern und von der Baustelle melden.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#0b5d6b",
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/app/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

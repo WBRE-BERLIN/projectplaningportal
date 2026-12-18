@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { api, ApiError, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { api, ApiError, setBaseVersion, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
@@ -13,6 +13,11 @@ export type Zoom = 'day' | 'week' | 'month';
 export const ZOOMS: Zoom[] = ['day', 'week', 'month'];
 export const DAY_WIDTH: Record<Zoom, number> = { day: 30, week: 16, month: 5 };
 export const HEAD = 44;
+
+/** Phones: the row titles get less room so the time axis stays usable. */
+export function isNarrow(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+}
 
 export function todayDay(): number {
   const now = new Date();
@@ -31,6 +36,9 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
   });
   const trades = useQuery({ queryKey: ['trades'], queryFn: () => api<{ trades: Trade[] }>('GET', '/trades') }).data?.trades ?? [];
   const [error, setError] = useState<string | null>(null);
+  // Changes to tasks name the version they were made on (see setBaseVersion).
+  const version = schedule.data?.version ?? null;
+  useEffect(() => setBaseVersion(version), [version]);
   const reload = () => client.invalidateQueries({ queryKey: key });
   const run = useMutation({
     mutationFn: async (action: () => Promise<unknown>) => {
