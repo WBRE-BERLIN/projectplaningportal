@@ -48,6 +48,7 @@ class ScheduleController extends Controller
         return response()->json([
             'id' => $schedule->id,
             'name' => $schedule->name,
+            'variant_of' => $schedule->variant_of,
             'version' => $schedule->version,
             'project' => [
                 'id' => $schedule->project->id,
@@ -103,7 +104,7 @@ class ScheduleController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $schedule = $this->findSchedule($this->requirePlanner($request), $id);
-        $schedule->update($request->validate(['name' => ['required', 'string', 'max:255']]));
+        $schedule->update($request->validate(['name' => ['required', 'string', 'max:255'], 'description' => ['sometimes', 'nullable', 'string', 'max:1000']]));
 
         return response()->json(['id' => $schedule->id, 'name' => $schedule->name]);
     }
@@ -111,7 +112,7 @@ class ScheduleController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $schedule = $this->findSchedule($this->requirePlanner($request), $id);
-        $others = Schedule::query()->where('project_id', $schedule->project_id)->whereKeyNot($schedule->id)->exists();
+        $others = $schedule->variant_of !== null || Schedule::query()->where('project_id', $schedule->project_id)->whereNull('variant_of')->whereKeyNot($schedule->id)->exists();
         abort_unless($others, 422, 'last_schedule');
         $schedule->delete();
 

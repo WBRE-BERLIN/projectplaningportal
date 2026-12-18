@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, upload, type DisruptionReason, type StatusReport, type Task } from '../api';
+import { api, ApiError, upload, type DisruptionReason, type ReportState, type StatusReport, type Task } from '../api';
+import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon, initials } from '../components/ui';
 import { errorText, t } from '../i18n/de';
 import { downscalePhoto } from '../lib/photo';
 import { formatDateTime } from '../lib/site';
 
 export const MAX_REPORT_PHOTOS = 6;
-const REASONS: DisruptionReason[] = ['weather', 'material', 'staff', 'predecessor', 'planning', 'other'];
+const REASONS: DisruptionReason[] = ['staff', 'material', 'rework', 'weather', 'predecessor', 'planning', 'other'];
+type Choice = ReportState | 'done';
+const CHOICES: Choice[] = ['on_track', 'delay', 'disruption', 'done'];
 
 /** Every status report of a schedule, newest first. */
 export function useReports(scheduleId: string) {
@@ -43,10 +46,13 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
   const mine = useMemo(() => (reports.data ?? []).filter((report) => report.task_id === task.id), [reports.data, task.id]);
   const [text, setText] = useState('');
   const [reason, setReason] = useState<DisruptionReason | ''>('');
-  const [progress, setProgress] = useState('');
+  const [state, setState] = useState<Choice | ''>('');
+  /** Null: the progress stays as it is. */
+  const [progress, setProgress] = useState<number | null>(null);
   const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const [asking, setAsking] = useState<string | null>(null);
   const milestone = task.kind === 'milestone';
 
   // Preview addresses live as long as the dialog.
@@ -65,8 +71,9 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     mutationFn: async () => {
       const form = new FormData();
       if (text.trim() !== '') form.append('text', text.trim());
-      if (reason !== '') form.append('reason', reason);
-      if (progress !== '') form.append('progress_percent', progress);
+      if (state !== '') form.append('state', state === 'done' ? 'on_track' : state);
+      if (reason !== '' && troubled) form.append('reason', reason);
+      if (progress !== null) form.append('progress_percent', String(progress));
       for (const photo of photos) form.append('photos[]', await downscalePhoto(photo.file));
       await upload('/tasks/' + task.id + '/reports', form);
       await refresh();
@@ -75,8 +82,10 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     onSuccess: () => {
       setText('');
       setReason('');
-      setProgress('');
+      setState('');
+      setProgress(null);
       setPhotos([]);
+      onClose();
     },
     onError: fail,
   });
@@ -105,15 +114,36 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
     send.mutate();
   }
 
-  const empty = text.trim() === '' && reason === '' && progress === '' && photos.length === 0;
-  const progressValid = progress === '' || (/^\d{1,3}$/.test(progress) && Number(progress) <= 100);
+  const empty = text.trim() === '' && state === '' && progress === null && photos.length === 0;
+  // A delay or disruption names its cause; "other" has to be explained.
+  const troubled = state === 'delay' || state === 'disruption';
+  const incomplete = troubled && (reason === '' || (reason === 'other' && text.trim() === ''));
+  const shown = progress ?? task.progress_percent;
+  /** "Abgeschlossen" and full progress are the same thing; one sets the other. */
+  function choose(option: Choice) {
+    if (state === option) {
+      setState('');
+      if (option === 'done') setProgress(null);
+      return;
+    }
+    setState(option);
+    if (option === 'done') setProgress(100);
+    else if (shown >= 100) setProgress(milestone ? 0 : 95);
+    if (option === 'on_track') setReason('');
+  }
+  function slide(value: number) {
+    setProgress(value);
+    if (value >= 100) setState('done');
+    else if (state === 'done') setState('');
+  }
 
   return (
     <div className="tk-overlay" role="dialog" aria-modal="true" aria-labelledby="report-title">
       <div className="tk-modal" style={{ maxWidth: 640, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
         <div className="tk-modal__head">
           <h2 className="tk-h" id="report-title">
-            {t.reports.title(task.name)}
+            {canReport ? t.reports.dialogTitle : t.reports.title(task.name)}
+            {canReport && <span className="tk-caption" style={{ display: 'block', fontWeight: 400 }}>{task.name}</span>}
           </h2>
           <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.common.close} onClick={onClose}>
             <Icon name="x" />
@@ -122,16 +152,38 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
         <div className="tk-modal__body" style={{ overflowY: 'auto' }}>
           <ErrorMessage>{error}</ErrorMessage>
           {canReport && (
-            <form className="tk-stack" onSubmit={submit} aria-label={t.reports.newTitle}>
-              <label className="tk-field">
-                <span className="tk-label">{t.reports.text}</span>
-                <textarea className="tk-textarea" maxLength={5000} placeholder={t.reports.textPlaceholder} value={text} onChange={(e) => setText(e.target.value)} />
-              </label>
-              <div className="tk-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                <label className="tk-field tk-grow" style={{ minWidth: 200 }}>
-                  <span className="tk-label">{t.reports.reason}</span>
-                  <select className="tk-input" value={reason} onChange={(e) => setReason(e.target.value as DisruptionReason | '')}>
-                    <option value="">{t.reports.noReason}</option>
+            <form className="tk-stack" style={{ gap: 'var(--space-4)' }} onSubmit={submit} aria-label={t.reports.newTitle}>
+              {!milestone && (
+                <div className="tk-field">
+                  <span className="tk-report__step">{t.reports.stepProgress}</span>
+                  <input className="tk-range" type="range" min={0} max={100} step={5} value={shown} aria-label={t.reports.progress} data-testid="report-progress" style={{ ['--v' as string]: `${shown}%` }} onChange={(e) => slide(Number(e.target.value))} />
+                  <span className="tk-report__value">
+                    {shown} %{progress === null && <span className="tk-caption"> ({t.reports.progressKeep})</span>}
+                  </span>
+                </div>
+              )}
+              <div className="tk-field">
+                <span className="tk-report__step">{milestone ? t.reports.stepStateMilestone : t.reports.stepState}</span>
+                <div className="tk-options" role="radiogroup" aria-label={t.reports.state}>
+                  {CHOICES.map((option) => {
+                    const [name, hint] = t.reports.options[option === 'done' && milestone ? 'reached' : option];
+                    return (
+                      <button key={option} type="button" role="radio" aria-checked={state === option} className="tk-option" data-testid={`state-${option}`} onClick={() => choose(option)}>
+                        <i />
+                        <span>
+                          <b>{name}</b>
+                          <span>{hint}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {troubled && (
+                <label className="tk-field">
+                  <span className="tk-report__step">{milestone ? t.reports.stepCause.replace('3.', '2.') : t.reports.stepCause}</span>
+                  <select className="tk-input" value={reason} required data-testid="report-cause" onChange={(e) => setReason(e.target.value as DisruptionReason | '')}>
+                    <option value="">{t.reports.chooseCause}</option>
                     {REASONS.map((r) => (
                       <option key={r} value={r}>
                         {t.reports.reasons[r]}
@@ -139,42 +191,17 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                     ))}
                   </select>
                 </label>
-                <label className="tk-field" style={{ width: 160 }}>
-                  <span className="tk-label">{t.reports.progress}</span>
-                  {milestone ? (
-                    <select className="tk-input" value={progress} onChange={(e) => setProgress(e.target.value)}>
-                      <option value="">{t.reports.progressKeep}</option>
-                      <option value="100">{t.reports.reached}</option>
-                      <option value="0">{t.reports.notReached}</option>
-                    </select>
-                  ) : (
-                    <input
-                      className="tk-input"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      step={5}
-                      placeholder={`${task.progress_percent} (${t.reports.progressKeep})`}
-                      aria-invalid={!progressValid}
-                      value={progress}
-                      onChange={(e) => setProgress(e.target.value)}
-                    />
-                  )}
-                </label>
-              </div>
+              )}
+              <label className="tk-field">
+                <span className="tk-label">{t.reports.note}</span>
+                <textarea className="tk-textarea" maxLength={5000} placeholder={t.reports.textPlaceholder} value={text} onChange={(e) => setText(e.target.value)} />
+              </label>
               {photos.length > 0 && (
                 <div className="tk-photos" style={{ flexWrap: 'wrap', marginTop: 0 }}>
                   {photos.map((photo, index) => (
                     <span key={photo.url} className="tk-photo" style={{ position: 'relative', overflow: 'hidden' }}>
                       <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <button
-                        type="button"
-                        className="tk-btn tk-btn--icon"
-                        style={{ position: 'absolute', top: 2, right: 2 }}
-                        aria-label={t.reports.removePhoto(index + 1)}
-                        onClick={() => setPhotos(photos.filter((p) => p !== photo))}
-                      >
+                      <button type="button" className="tk-btn tk-btn--icon" style={{ position: 'absolute', top: 2, right: 2 }} aria-label={t.reports.removePhoto(index + 1)} onClick={() => setPhotos(photos.filter((p) => p !== photo))}>
                         <Icon name="x" />
                       </button>
                     </span>
@@ -190,12 +217,16 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                 </button>
               )}
               <div className="tk-row" style={{ justifyContent: 'flex-end' }}>
-                <button className="tk-btn tk-btn--primary" disabled={send.isPending || empty || !progressValid}>
+                <button type="button" className="tk-btn" onClick={onClose}>
+                  {t.common.cancel}
+                </button>
+                <button className="tk-btn tk-btn--primary" disabled={send.isPending || empty || incomplete} title={incomplete ? t.reports.causeNeeded : undefined} data-testid="report-send">
                   {send.isPending ? t.reports.sending : t.reports.send}
                 </button>
               </div>
             </form>
           )}
+          {canReport && mine.length > 0 && <h3 className="tk-overline" style={{ margin: 0 }}>{t.reports.earlier}</h3>}
           {reports.isPending ? (
             <p className="tk-muted">{t.common.loading}</p>
           ) : reports.isError ? (
@@ -215,19 +246,14 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                         <b>{report.author ?? t.reports.unknownAuthor}</b> <span className="tk-caption">{formatDateTime(report.created_at)}</span>
                       </span>
                       {(canDelete || (userId !== undefined && report.user_id === userId)) && (
-                        <button
-                          className="tk-btn tk-btn--icon tk-btn--ghost"
-                          aria-label={t.reports.delete}
-                          title={t.reports.delete}
-                          disabled={remove.isPending}
-                          onClick={() => window.confirm(t.reports.confirmDelete) && remove.mutate(report.id)}
-                        >
-                          <Icon name="trash" />
+                        <button className="tk-textbtn tk-textbtn--danger" disabled={remove.isPending} onClick={() => setAsking(report.id)}>
+                          {t.reports.delete}
                         </button>
                       )}
                     </div>
-                    {(report.reason !== null || report.progress_percent !== null) && (
+                    {(report.reason !== null || report.progress_percent !== null || report.state) && (
                       <div className="tk-row" style={{ flexWrap: 'wrap', marginTop: 'var(--space-1)' }}>
+                        {report.state && <span className={'tk-badge ' + (report.state === 'on_track' ? 'tk-badge--ok' : report.state === 'delay' ? 'tk-badge--warn' : 'tk-badge--danger')}>{t.reports.states[report.state]}</span>}
                         {report.reason !== null && (
                           <span className="tk-badge tk-badge--warn">
                             <Icon name="alert" />
@@ -257,12 +283,25 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
             </div>
           )}
         </div>
-        <div className="tk-modal__foot">
-          <button className="tk-btn" onClick={onClose}>
-            {t.common.close}
-          </button>
-        </div>
+        {!canReport && (
+          <div className="tk-modal__foot">
+            <button className="tk-btn tk-btn--primary" onClick={onClose}>
+              {t.common.close}
+            </button>
+          </div>
+        )}
       </div>
+      {asking && (
+        <ConfirmDialog
+          title={t.reports.confirmDelete}
+          confirmLabel={t.reports.delete}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            remove.mutate(asking);
+            setAsking(null);
+          }}
+        />
+      )}
     </div>
   );
 }

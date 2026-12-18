@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ScheduleChanges
 {
-    public function __construct(private ScheduleCalculator $calculator, private Notifier $notifier) {}
+    public function __construct(private ScheduleCalculator $calculator, private Notifier $notifier, private PlanState $states) {}
 
     /**
      * @template T
@@ -28,6 +28,8 @@ class ScheduleChanges
         $newlyLate = [];
         $done = DB::transaction(function () use ($schedule, $user, $change, &$newlyLate) {
             $locked = Schedule::query()->whereKey($schedule->id)->lockForUpdate()->firstOrFail();
+            // The state before the first change of every quarter of an hour stays to go back to.
+            $this->states->saveIfDue($locked, $user);
             $lateBefore = $this->lateDeadlines($locked);
             [$type, $payload, $result] = $change($locked);
             $newlyLate = array_diff_key($this->lateDeadlines($locked), $lateBefore);

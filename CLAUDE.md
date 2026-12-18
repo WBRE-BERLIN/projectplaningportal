@@ -19,8 +19,14 @@ Kernversprechen:
 5. Lückenlose, nachvollziehbare Projekthistorie.
 
 Wichtig: Das ist ein **eigenes Produkt**. Bestehende Marktprodukte dienen nur als
-Orientierung für den Funktionsumfang. Keine Texte, Logos, Screenshots oder
-UI-Designs von Wettbewerbern übernehmen.
+Orientierung für den Funktionsumfang. Keine Texte, Logos oder Screenshots von
+Wettbewerbern übernehmen; Name, Logo und Wortlaut bleiben die von Takto.
+
+Ausnahme seit Release 1.0: **Aufbau und Bedienung der Planfläche folgen Koppla**
+(Zeilen je Ebene, Karten, Meilenstein-Flaggen, Seitenleiste, Kontextmenüs, Kürzel).
+Wer Koppla kennt, soll Takto ohne Einweisung bedienen können. Laut Auftraggeber ist
+das mit Koppla abgestimmt; wo das Koppla-Layout und das UI Kit sich widersprechen,
+gilt auf der Planfläche das Koppla-Layout.
 
 ## Fachbegriffe (Glossar)
 
@@ -130,7 +136,12 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Ein Gewerk kann die Wartezeit nennen, die üblicherweise auf seine Arbeit folgt (`trades.waiting_name`, `waiting_days`; Richtwerte der Standardgewerke in `App\Support\StandardTrades`). `POST /api/tasks/{id}/waiting` setzt sie hinter den Vorgang und hängt dessen Nachfolger um. Nichts davon geschieht von selbst.
 - Eine Wartezeit (`tasks.is_waiting`, z. B. Trockenzeit) ist ein Vorgang ohne Gewerk: Die Engine rechnet sie wie jeden Vorgang, die Auslastung zählt sie nicht.
 - Änderungen im Plan erscheinen sofort: `apps/web/src/lib/localPlan.ts` rechnet mit der TypeScript-Engine vor und schreibt das Ergebnis in den Abfrage-Cache; die Antwort des Servers ersetzt es. Neu geladen wird erst, wenn keine Änderung mehr unterwegs ist. Maßgeblich bleibt der Server.
-- Rückgängig/Wiederholen läuft im Browser (`apps/web/src/lib/undo.ts`): Es nimmt nur die eigenen Änderungen an Vorgängen und Verknüpfungen zurück und schickt dafür die Gegenänderung an den Server; Anlegen und Löschen gehören nicht dazu.
+- Rückgängig/Wiederholen läuft im Browser (`apps/web/src/lib/undo.ts`): Es nimmt nur die eigenen Änderungen zurück und schickt dafür die Gegenänderung an den Server. Dazu gehören Ändern, Verschieben, Verknüpfen sowie Anlegen und Löschen (`POST /api/schedules/{id}/tasks/bulk`, `…/tasks/delete`, `…/tasks/restore`: Gelöschtes kommt mit seinen Verknüpfungen zurück). Zeilen umhängen (ein-/ausrücken, sortieren) gehört nicht dazu.
+- Planungsstände (`schedule_versions`, `App\Support\PlanState`): Vor jeder Änderung hält der Server den Plan fest, höchstens alle 15 Minuten (die neuesten 100), dazu Stände mit Namen. „Plan wiederherstellen“ setzt Vorgänge und Verknüpfungen zurück; Fortschritt, Statusmeldungen, Fotos und Tickets bleiben. Ein Basisplan ist etwas anderes: Er friert Termine für den Soll-Ist-Vergleich ein.
+- Planungsmodus: Eine Variante ist ein Terminplan mit `variant_of` (Kopie des gültigen Plans, `tasks.origin_task_id` zeigt auf das Original). Nur Planer legen sie an. „Live schalten“ (`POST /api/schedules/{variante}/live`) überträgt sie in den gültigen Plan; was dort schon gemeldet wurde, bleibt an seinen Vorgängen.
+- Sequenzen (`sequences`, `sequence_items`, `sequence_links`) gehören zur Organisation. Eine eingefügte Sequenz bleibt mit ihrer Vorlage verbunden: Eine Änderung der Vorlage ändert alle Platzierungen, außer fertigen Vorgängen und von Hand geänderten Feldern (`tasks.sequence_overrides`); die Antwort nennt, was ausgelassen wurde.
+- Arbeitsfreie Zeiten eines Projekts (`project_closures.kind`): `pause` ist arbeitsfrei und geht in den Kalender der Engine, `info` wird nur gezeigt.
+- Eine Statusmeldung nennt ihren Stand (`status_reports.state`: planmäßig, Verzögerung, Störung); Verzögerung und Störung brauchen eine Ursache.
 - Ein Basisplan (`baselines`) friert die berechneten Termine eines Terminplans ein und wird nie nachträglich geändert.
 - Interne Mitglieder sehen alle Projekte der Organisation. Externe sehen nur Projekte mit einer Freigabe (`project_access`); alles andere ist für sie „nicht gefunden“. Was sie dort dürfen, bestimmt ihre Rolle; planen (Projekte, Kalender, Gewerke, Basispläne, Freigaben) dürfen Externe nie. Die Prüfung liegt im Trait `ScopesToOrganization`.
 - Statusmeldungen (`status_reports`) schreibt, wer Fortschritt melden darf; lesen darf, wer den Terminplan sieht. Fotos liegen auf dem privaten Speicher (`storage/app/private/reports/…`) und werden nur über eine geprüfte Route ausgeliefert, nie über eine öffentliche Adresse.
@@ -198,8 +209,15 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 
 - Vor neuen Features prüfen, zu welcher Phase sie gehören, und die Phase im PR nennen.
 - Fachlogik (Terminberechnung, Puffer, Kalender) immer in der Engine (`packages/scheduling` und `apps/api/app/Scheduling`), nie in UI-Komponenten oder Controllern.
-- Der Plan hat drei Ansichten: „Bereiche“ (Standard; je Sammelvorgang eine Zeile, die Vorgänge darin nebeneinander auf der Zeitachse, Aufteilung in `apps/web/src/lib/areaPlan.ts`), „Gantt“ und „Tabelle“. Meilensteine stehen dort auf der Kopflinie ihres Bereichs, solche ohne Bereich in der Zeile „Ereignisse“ ganz oben. In „Bereiche“ lassen sich Bereiche zuklappen, Pfeile zeigen die Abhängigkeiten über Zeilen hinweg, die Färbung wechselt zwischen Gewerk, Status und Soll-Ist, und unter dem Plan steht auf Wunsch die Auslastung je Kalenderwoche. Gemeinsame Teile (Zeitachse, Ziehen, Dialog eines Eintrags) stehen in `apps/web/src/pages/PlanShared.tsx`. Taktplanung im engeren Sinn bleibt Phase 5.
-- Oberflächen aus dem Takto UI Kit bauen (`packages/ui`, Regeln in `packages/ui/GUIDELINES.md`); keine festen Farbwerte in Komponenten.
+- Der Plan hat drei Ansichten: „Bereiche“ (Standard: die Planfläche `apps/web/src/pages/Board.tsx`; je Sammelvorgang eine Zeile, die Vorgänge darin als Karten auf der Zeitachse, Aufteilung in `apps/web/src/lib/areaPlan.ts`), „Gantt“ und „Tabelle“; gewechselt wird unter „Mehr“. Meilensteine stehen als Flaggen auf der Kopflinie ihres Bereichs, solche ohne Bereich in der Zeile „Projekt“ ganz oben.
+- Bedienung der Planfläche: Klick wählt aus und öffnet die Seitenleiste (`BoardPanel.tsx`: ansehen, mit Stift oder E bearbeiten, „Speichern“/„Verwerfen“; neu mit „Hinzufügen“). Doppelklick auf eine freie Stelle legt an, Rechtsklick öffnet das Menü für Zeile, Karte oder freie Stelle (`BoardParts.tsx`). Ziehen auf freier Fläche zieht einen Auswahlrahmen auf; Ausschnitt verschieben mit Leertaste oder mittlerer Maustaste. Die Punkte an Anfang und Ende einer Karte verknüpfen (linke oder rechte Hälfte des Ziels bestimmt die Art). Kürzel stehen in `t.board.shortcutList` und unter „Mehr › Tastaturkürzel“; neue Kürzel dort eintragen.
+- Die Seitenleiste eines Eintrags hat die Reiter „Allgemein“ (Kasten „Aktueller Stand“ mit „Neuen Stand melden“, darunter Arbeitsschritte und Tickets) und „Abhängigkeiten“ (je Verknüpfung eine Karte mit Mindestabstand, Puffer und Art). Der gemeldete Stand eines Vorgangs (`lib/stand.ts`: kein Stand, planmäßig, Verzögerung, Störung, abgeschlossen) färbt die Karten in der Ansicht „Status“ und steht in der Legende.
+- Wird ein Vorgang gelöscht, geht eine Wartezeit mit, die nur auf ihn folgt (`withTheirWaits`).
+- Auf der Planseite (`/projekte/…`) wird die Navigation zur schmalen dunklen Symbolleiste (`tk-shell--rail`), die Kopfzeile entfällt; die Seitenleiste des Plans schwebt als eigene Karte neben der Planfläche. Ebenen sind blaugrau abgestuft, Karten satt in der Gewerkfarbe gefüllt.
+- **Löschen ist nie ein Knopf.** Es steht als Text (`tk-textbtn--danger`) neben „Schließen“ oder „Speichern“ oder als roter Menüeintrag. Rückfragen stellt `components/Confirm.tsx`: „Abbrechen“ ist dort der Hauptknopf. Kein `window.confirm` für Neues. Formulare, die nicht sofort speichern, haben „Speichern“ (oder „Hinzufügen“) und „Verwerfen“.
+- Alles, was nicht ständig gebraucht wird (Ansichten, Terminpläne, Export, Kalender, Freigaben, Projekt), steht unter „Mehr“ – keine Knopfreihen über dem Plan.
+- Gemeinsame Teile (Laden und Ändern eines Plans, Ziehen) stehen in `apps/web/src/pages/PlanShared.tsx`, Planungsstände, Sequenzen und Varianten in `PlanExtras.tsx`. Taktplanung im engeren Sinn bleibt Phase 5.
+- Oberflächen aus dem Takto UI Kit bauen (`packages/ui`, Regeln in `packages/ui/GUIDELINES.md`); keine festen Farbwerte in Komponenten. Die Klassen der Planfläche beginnen mit `tk-pb` (`tk-board` gehört dem Ticket-Board).
 - Bei Unklarheit über Fachbegriffe das Glossar oben verwenden oder nachfragen, nicht raten.
 - Nach Änderungen Tests ausführen und Ergebnis nennen.
 - Diese Datei aktualisieren, wenn sich Stack, Struktur oder Regeln ändern.

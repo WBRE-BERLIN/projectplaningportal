@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject } from 'react';
-import { api, ApiError, setBaseVersion, type Dependency, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { api, ApiError, setBaseVersion, type Dependency, type DependencyType, type NewEntry, type NewLink, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
+import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { isoWeek, offRanges, xOf, type Timeline } from '../lib/gantt';
-import { withLinkAdded, withTaskChanged } from '../lib/localPlan';
+import { withLinkAdded, withLinks, withTaskAdded, withTaskChanged, withTasksRemoved } from '../lib/localPlan';
 import { historyOf, type History } from '../lib/undo';
 import { mayReport } from './ScheduleTools';
 
@@ -27,7 +28,7 @@ export function todayDay(): number {
 }
 
 /** What a member can change on an entry besides its progress. */
-export type TaskChanges = Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'is_waiting' | 'trade_id'>>;
+export type TaskChanges = Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'is_waiting' | 'trade_id' | 'color' | 'is_end' | 'workers' | 'steps'>>;
 
 /** A choice that stays in this browser, such as whether the arrows are shown. */
 export function useStored<T extends string>(key: string, initial: T, allowed: readonly T[]): [T, (value: T) => void] {
@@ -107,10 +108,23 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
       history.record({ undo: () => api('PATCH', `/tasks/${task.id}`, before), redo: () => api('PATCH', `/tasks/${task.id}`, changes) });
     });
   };
-  const link = (predecessor_id: string, successor_id: string) => {
-    show((data) => withLinkAdded(data, predecessor_id, successor_id));
+  /** Several entries changed in one step, e.g. a selection that is moved: one step back takes all of it back. */
+  const patchMany = (list: [Task, TaskChanges][]) => {
+    if (list.length === 0) return;
+    show((data) => list.reduce((next, [task, changes]) => withTaskChanged(next, task.id, changes), data));
     run.mutate(async () => {
-      const create = async () => (await api<{ dependency: Dependency }>('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id, successor_id })).dependency.id;
+      const before = list.map(([task, changes]) => [task.id, Object.fromEntries(Object.keys(changes).map((field) => [field, task[field as keyof Task]]))] as const);
+      const send = async (items: (readonly [string, object])[]) => {
+        for (const [id, changes] of items) await api('PATCH', `/tasks/${id}`, changes);
+      };
+      await send(list.map(([task, changes]) => [task.id, changes] as const));
+      history.record({ undo: () => send(before), redo: () => send(list.map(([task, changes]) => [task.id, changes] as const)) });
+    });
+  };
+  const link = (predecessor_id: string, successor_id: string, type: DependencyType = 'FS') => {
+    show((data) => withLinkAdded(data, predecessor_id, successor_id, type));
+    run.mutate(async () => {
+      const create = async () => (await api<{ dependency: Dependency }>('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id, successor_id, type })).dependency.id;
       let id = await create();
       history.record({
         undo: () => api('DELETE', `/dependencies/${id}`),
@@ -118,6 +132,90 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
           id = await create();
         },
       });
+    });
+  };
+  const removeTasks = (ids: string[]) => api<{ deleted: string[] }>('POST', `/schedules/${scheduleId}/tasks/delete`, { ids });
+  const restoreTasks = (ids: string[]) => api('POST', `/schedules/${scheduleId}/tasks/restore`, { ids });
+  /** Creates entries (one, or many with their links); `done` gets the ids by ref. Can be taken back. */
+  const create = (entries: NewEntry[], links: NewLink[] = [], done?: (ids: Record<string, string>) => void) => {
+    // A single entry is on screen before the server has it; its id then begins with "local-".
+    if (entries.length === 1 && links.length === 0 && entries[0].kind !== 'group') {
+      const entry = entries[0];
+      show((data) =>
+        withTaskAdded(data, {
+          id: `local-${entry.ref}-${Date.now()}`,
+          parent_id: entry.parent,
+          kind: entry.kind,
+          name: entry.name,
+          position: 9999,
+          start_date: entry.start_date ?? null,
+          duration_days: entry.kind === 'milestone' ? 0 : (entry.duration_days ?? 1),
+          is_contractual: entry.is_contractual ?? false,
+          is_waiting: entry.is_waiting ?? false,
+          trade_id: entry.trade_id ?? null,
+          progress_percent: 0,
+          color: entry.color ?? null,
+          is_end: false,
+          workers: entry.workers ?? null,
+          steps: entry.steps ?? [],
+          sequence_id: null,
+        }),
+      );
+    }
+    run.mutate(async () => {
+      const { ids } = await api<{ ids: Record<string, string> }>('POST', `/schedules/${scheduleId}/tasks/bulk`, { tasks: entries, dependencies: links });
+      const all = Object.values(ids);
+      history.record({ undo: () => removeTasks(all), redo: () => restoreTasks(all) });
+      done?.(ids);
+    });
+  };
+  /** Deletes entries with everything below them. Can be taken back. */
+  const remove = (ids: string[]) => {
+    show((data) => withTasksRemoved(data, new Set(ids)));
+    run.mutate(async () => {
+      const { deleted } = await removeTasks(ids);
+      history.record({ undo: () => restoreTasks(deleted), redo: () => removeTasks(ids) });
+    });
+  };
+  const changeLink = (dependency: Dependency, changes: Partial<Pick<Dependency, 'type' | 'lag_days'>>) => {
+    show((data) => withLinks(data, (links) => links.map((other) => (other.id === dependency.id ? { ...other, ...changes } : other))));
+    run.mutate(async () => {
+      await api('PATCH', `/dependencies/${dependency.id}`, changes);
+      const before = { type: dependency.type, lag_days: dependency.lag_days };
+      history.record({ undo: () => api('PATCH', `/dependencies/${dependency.id}`, before), redo: () => api('PATCH', `/dependencies/${dependency.id}`, changes) });
+    });
+  };
+  const again = (dependency: Dependency) => api<{ dependency: Dependency }>('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id: dependency.predecessor_id, successor_id: dependency.successor_id, type: dependency.type, lag_days: dependency.lag_days });
+  /** Removes links. Can be taken back. */
+  const unlink = (dependencies: Dependency[]) => {
+    if (dependencies.length === 0) return;
+    const gone = new Set(dependencies.map((dependency) => dependency.id));
+    show((data) => withLinks(data, (links) => links.filter((other) => !gone.has(other.id))));
+    run.mutate(async () => {
+      let ids = dependencies.map((dependency) => dependency.id);
+      const drop = async () => {
+        for (const id of ids) await api('DELETE', `/dependencies/${id}`);
+      };
+      await drop();
+      history.record({
+        undo: async () => {
+          const made = [];
+          for (const dependency of dependencies) made.push((await again(dependency)).dependency.id);
+          ids = made;
+        },
+        redo: drop,
+      });
+    });
+  };
+  /** Puts an entry into another row, optionally on another day. Can be taken back. */
+  const moveTo = (task: Task, parent_id: string | null, start_date?: string) => {
+    run.mutate(async () => {
+      const go = async (parent: string | null, date: string | null | undefined) => {
+        await api('POST', `/tasks/${task.id}/move`, { parent_id: parent, position: 9999 });
+        if (date !== undefined) await api('PATCH', `/tasks/${task.id}`, { start_date: date });
+      };
+      await go(parent_id, start_date);
+      history.record({ undo: () => go(task.parent_id, start_date === undefined ? undefined : task.start_date), redo: () => go(parent_id, start_date) });
     });
   };
   return {
@@ -128,7 +226,13 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
     busy: run.isPending,
     change: (action: () => Promise<unknown>) => run.mutate(action),
     patch,
+    patchMany,
     link,
+    create,
+    remove,
+    changeLink,
+    unlink,
+    moveTo,
     history,
     undo: () => run.mutate(() => history.undo()),
     redo: () => run.mutate(() => history.redo()),
@@ -333,25 +437,47 @@ export interface Drag {
   id: string;
   mode: 'move' | 'resize' | 'link';
   originX: number;
+  originY: number;
   dx: number;
+  dy: number;
   x: number;
   y: number;
   /** False until the pointer has moved far enough to mean a drag and not a click. */
   active: boolean;
   /** Link only: the entry under the pointer. */
   target: string | null;
+  /** Link only: the end of the bar the link starts at. */
+  edge: 'start' | 'end';
+  /** Link only: the half of the target under the pointer. */
+  side: 'start' | 'end';
+  /** Move only: the row (`data-area`) under the pointer. */
+  area: string | null;
+}
+
+/** Where a drag ended: for a link the two ends it joins, for a move the row under the pointer. */
+export interface DropInfo {
+  edge: 'start' | 'end';
+  side: 'start' | 'end';
+  area: string | null;
 }
 
 /**
  * Dragging bars: move, change the duration, link. A press that does not move is a click and
  * changes nothing. `onDrop` gets the whole days moved, or the entry the link was dropped on.
  */
-export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: RefObject<HTMLElement>; onDrop: (task: Task, mode: Drag['mode'], days: number, target: string | null) => void }) {
+export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: RefObject<HTMLElement>; onDrop: (task: Task, mode: Drag['mode'], days: number, target: string | null, info: DropInfo) => void }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const moved = useRef(false);
-  const targetAt = (event: PointerEvent<HTMLElement>, own: string) => {
-    const id = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task]')?.dataset.task;
-    return id && id !== own ? id : null;
+  const under = (event: PointerEvent<HTMLElement>, own: string) => {
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+    const bar = element?.closest<HTMLElement>('[data-task]');
+    const id = bar?.dataset.task;
+    const box = bar?.getBoundingClientRect();
+    return {
+      target: id && id !== own ? id : null,
+      side: box && event.clientX > box.left + box.width / 2 ? ('end' as const) : ('start' as const),
+      area: element?.closest<HTMLElement>('[data-area]')?.dataset.area ?? null,
+    };
   };
 
   return {
@@ -364,13 +490,13 @@ export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: 
       if (drag.mode === 'resize' && edge === 'start') return 0;
       return Math.round(drag.dx / options.dayWidth) * options.dayWidth;
     },
-    begin(event: PointerEvent<HTMLElement>, task: Task, mode: Drag['mode']) {
+    begin(event: PointerEvent<HTMLElement>, task: Task, mode: Drag['mode'], edge: 'start' | 'end' = 'end') {
       // Always stops here: a press on a bar must not start moving the visible part.
       event.stopPropagation();
       moved.current = false;
       if (!options.enabled || event.button !== 0) return;
       event.currentTarget.setPointerCapture(event.pointerId);
-      setDrag({ id: task.id, mode, originX: event.clientX, dx: 0, x: 0, y: 0, active: false, target: null });
+      setDrag({ id: task.id, mode, originX: event.clientX, originY: event.clientY, dx: 0, dy: 0, x: 0, y: 0, active: false, target: null, edge, side: 'start', area: null });
     },
     handlers(task: Task) {
       return {
@@ -378,21 +504,24 @@ export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: 
           if (!drag || drag.id !== task.id) return;
           const dx = event.clientX - drag.originX;
           const box = options.area.current?.getBoundingClientRect();
-          const active = drag.active || Math.abs(dx) > 4 || drag.mode === 'link';
+          const dy = event.clientY - drag.originY;
+          const active = drag.active || Math.abs(dx) > 4 || (drag.mode === 'move' && Math.abs(dy) > 8) || drag.mode === 'link';
           if (active) moved.current = true;
-          setDrag({ ...drag, dx, active, x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0), target: drag.mode === 'link' ? targetAt(event, task.id) : null });
+          const at = under(event, task.id);
+          setDrag({ ...drag, dx, dy, active, x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0), target: drag.mode === 'link' ? at.target : null, side: at.side, area: drag.mode === 'move' ? at.area : null });
         },
         onPointerUp: (event: PointerEvent<HTMLElement>) => {
           if (!drag || drag.id !== task.id) return;
           const current = drag;
           setDrag(null);
           if (!current.active) return;
+          const at = under(event, task.id);
+          const info: DropInfo = { edge: current.edge, side: at.side, area: current.mode === 'move' ? at.area : null };
           if (current.mode === 'link') {
-            const target = targetAt(event, task.id);
-            if (target) options.onDrop(task, 'link', 0, target);
+            if (at.target) options.onDrop(task, 'link', 0, at.target, info);
           } else {
             const days = Math.round(current.dx / options.dayWidth);
-            if (days !== 0) options.onDrop(task, current.mode, days, null);
+            if (days !== 0 || (info.area !== null && Math.abs(current.dy) > 8)) options.onDrop(task, current.mode, days, null, info);
           }
         },
         onPointerCancel: () => setDrag(null),
@@ -451,11 +580,7 @@ export function TaskDialog({
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
 
-  function remove() {
-    if (!window.confirm(below > 0 ? t.schedule.confirmRemoveGroup(task.name, below) : t.plan.confirmRemove(task.name))) return;
-    change(() => api('DELETE', `/tasks/${task.id}`));
-    onClose();
-  }
+  const [asking, setAsking] = useState(false);
 
   return (
     <div className="tk-overlay" role="dialog" aria-modal="true" aria-labelledby="task-title" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -624,13 +749,28 @@ export function TaskDialog({
               </button>
             )}
           </div>
-          {canEdit && (
-            <button className="tk-btn tk-btn--danger" disabled={busy} onClick={remove}>
-              <Icon name="trash" />
-              {t.schedule.remove}
+          <div className="tk-row">
+            {canEdit && (
+              <button className="tk-textbtn tk-textbtn--danger" disabled={busy} onClick={() => setAsking(true)}>
+                {t.schedule.remove}
+              </button>
+            )}
+            <button className="tk-btn tk-btn--primary" onClick={onClose}>
+              {t.common.close}
             </button>
-          )}
+          </div>
         </div>
+        {asking && (
+          <ConfirmDialog
+            title={below > 0 ? t.schedule.confirmRemoveGroup(task.name, below) : t.plan.confirmRemove(task.name)}
+            confirmLabel={t.schedule.remove}
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              change(() => api('DELETE', `/tasks/${task.id}`));
+              onClose();
+            }}
+          />
+        )}
       </div>
     </div>
   );

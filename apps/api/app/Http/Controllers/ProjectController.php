@@ -92,9 +92,9 @@ class ProjectController extends Controller
                 'start_date' => $data['start_date'] ?? $source->start_date,
             ]);
             foreach ($source->closures()->get() as $closure) {
-                $copy->closures()->create($closure->only(['organization_id', 'name', 'start_date', 'end_date']));
+                $copy->closures()->create($closure->only(['organization_id', 'name', 'start_date', 'end_date', 'kind']));
             }
-            foreach ($source->schedules()->orderBy('created_at')->orderBy('id')->get() as $schedule) {
+            foreach ($source->schedules()->whereNull('variant_of')->orderBy('created_at')->orderBy('id')->get() as $schedule) {
                 $new = $copy->schedules()->create($schedule->only(['organization_id', 'name']));
                 $ids = [];
                 // Parents first, so every copy can point at the copy of its group.
@@ -108,7 +108,7 @@ class ProjectController extends Controller
                             continue;
                         }
                         $ids[$task->id] = Task::create([
-                            ...$task->only(['organization_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id']),
+                            ...$task->only(['organization_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'color', 'is_end', 'workers', 'steps']),
                             'schedule_id' => $new->id,
                             'parent_id' => $task->parent_id === null ? null : $ids[$task->parent_id],
                         ])->id;
@@ -176,7 +176,7 @@ class ProjectController extends Controller
             'number' => $project->number,
             'start_date' => $project->start_date,
             ...$project->calendarToApi(),
-            'schedules' => $project->schedules->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values(),
+            'schedules' => $project->schedules->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'variant_of' => $s->variant_of, 'description' => $s->description])->values(),
         ];
     }
 }

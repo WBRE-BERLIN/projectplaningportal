@@ -46,6 +46,7 @@ class StatusReportController extends Controller
         $data = $request->validate([
             'text' => ['nullable', 'string', 'max:5000'],
             'reason' => ['nullable', Rule::in(StatusReport::REASONS)],
+            'state' => ['nullable', Rule::in(StatusReport::STATES)],
             'progress_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
             'photos' => ['sometimes', 'array', 'max:'.self::MAX_PHOTOS],
             // Checked by content, not by file name. The client scales photos down before sending.
@@ -54,7 +55,7 @@ class StatusReportController extends Controller
         $text = trim((string) ($data['text'] ?? ''));
         $progress = isset($data['progress_percent']) ? (int) $data['progress_percent'] : null;
         $files = $request->file('photos', []);
-        abort_if($text === '' && ($data['reason'] ?? null) === null && $progress === null && $files === [], 422, 'invalid_report');
+        abort_if($text === '' && ($data['reason'] ?? null) === null && ($data['state'] ?? null) === null && $progress === null && $files === [], 422, 'invalid_report');
         abort_if($progress !== null && $task->kind === TaskKind::Milestone && ! in_array($progress, [0, 100], true), 422, 'invalid_progress');
 
         $stored = [];
@@ -68,6 +69,7 @@ class StatusReportController extends Controller
                     'user_id' => $request->user()->id,
                     'text' => $text === '' ? null : $text,
                     'reason' => $data['reason'] ?? null,
+                    'state' => $data['state'] ?? null,
                     'progress_percent' => $progress,
                 ]);
                 foreach ($files as $file) {

@@ -10,13 +10,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** A message from the site about one task (Statusmeldung). */
-#[Fillable(['organization_id', 'project_id', 'schedule_id', 'task_id', 'user_id', 'text', 'reason', 'progress_percent'])]
+#[Fillable(['organization_id', 'project_id', 'schedule_id', 'task_id', 'user_id', 'text', 'reason', 'state', 'progress_percent'])]
 class StatusReport extends Model
 {
     use HasUuids, SoftDeletes;
 
     /** What can hold the work up. */
-    public const REASONS = ['weather', 'material', 'staff', 'predecessor', 'planning', 'other'];
+    public const REASONS = ['weather', 'material', 'staff', 'predecessor', 'planning', 'rework', 'other'];
+
+    /** How the work stands: as planned, late but going on, or stopped. */
+    public const STATES = ['on_track', 'delay', 'disruption'];
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
@@ -40,6 +43,7 @@ class StatusReport extends Model
             'user_id' => $this->user_id,
             'text' => $this->text,
             'reason' => $this->reason,
+            'state' => $this->state,
             'progress_percent' => $this->progress_percent,
             'created_at' => $this->created_at->toIso8601String(),
             'photos' => $this->photos->map(fn (ReportPhoto $photo) => $photo->id)->all(),

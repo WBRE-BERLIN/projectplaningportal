@@ -51,6 +51,13 @@ export class History {
     this.changed();
   }
 
+  /** Forgets every step: after the plan was replaced as a whole, the old steps no longer fit. */
+  clear(): void {
+    this.past = [];
+    this.future = [];
+    this.changed();
+  }
+
   private changed(): void {
     this.state = { canUndo: this.past.length > 0, canRedo: this.future.length > 0 };
     for (const listener of this.listeners) listener();
