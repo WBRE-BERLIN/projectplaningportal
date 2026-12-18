@@ -32,13 +32,15 @@ const computed = {
 describe('area plan', () => {
   it('makes one row per group and puts its entries side by side', () => {
     const rows = buildAreas(tasks, computed);
-    expect(rows.map((row) => [row.id, row.depth, row.number])).toEqual([
-      [null, 0, ''],
+    expect(rows.map((row) => [row.key, row.depth, row.number])).toEqual([
+      ['events', 0, ''],
       ['eg', 0, '1'],
       ['og', 0, '2'],
       ['wohnung', 1, '2.1'],
     ]);
-    expect(rows[0].items.map((item) => item.task.id)).toEqual(['abnahme']);
+    // A milestone without a group is an event, on the head line of the first row.
+    expect(rows[0].marks.map((item) => item.task.id)).toEqual(['abnahme']);
+    expect(rows[0].items).toEqual([]);
     expect(rows[1].items.map((item) => [item.task.id, item.lane])).toEqual([
       ['rohbau', 0],
       ['estrich', 0],
@@ -76,9 +78,10 @@ describe('closed areas and spans', () => {
   it('hides what lies below a closed area and keeps its milestones', () => {
     const more = [...tasks, task('richtfest', 'milestone', 'eg', 3)];
     const rows = buildAreas(more, { ...withGroups, richtfest: dates('2027-03-12', '2027-03-12') }, null, new Set(['eg', 'og']));
-    expect(rows.map((row) => row.id)).toEqual([null, 'eg', 'og']);
+    expect(rows.map((row) => row.key)).toEqual(['events', 'eg', 'og']);
     expect(rows[1].collapsed).toBe(true);
-    expect(rows[1].items.map((item) => item.task.id)).toEqual(['richtfest']);
+    expect(rows[1].items).toEqual([]);
+    expect(rows[1].marks.map((item) => item.task.id)).toEqual(['richtfest']);
   });
 
   it('opens everything while a filter is set', () => {
@@ -109,14 +112,22 @@ describe('weeklyLoad', () => {
 
 describe('lines stay put', () => {
   it('keeps an entry on its line when another one moves in front of it', () => {
-    const row = [task('g', 'group', null, 0), task('a', 'task', 'g', 0), task('m', 'milestone', 'g', 1)];
-    const before = buildAreas(row, { a: dates('2027-03-01', '2027-03-10'), m: dates('2027-03-05', '2027-03-05') });
+    const row = [task('g', 'group', null, 0), task('a', 'task', 'g', 0), task('b', 'task', 'g', 1)];
+    const before = buildAreas(row, { a: dates('2027-03-01', '2027-03-10'), b: dates('2027-03-05', '2027-03-05') });
     const lanes = new Map(before[0].items.map((item) => [item.task.id, item.lane]));
     expect(lanes.get('a')).toBe(0);
-    expect(lanes.get('m')).toBe(1);
-    // The milestone now starts first; without a memory it would take the first line.
-    const after = buildAreas(row, { a: dates('2027-03-02', '2027-03-10'), m: dates('2027-03-01', '2027-03-01') }, null, new Set(), lanes);
+    expect(lanes.get('b')).toBe(1);
+    // "b" now starts first; without a memory it would take the first line.
+    const after = buildAreas(row, { a: dates('2027-03-02', '2027-03-10'), b: dates('2027-03-01', '2027-03-01') }, null, new Set(), lanes);
     expect(new Map(after[0].items.map((item) => [item.task.id, item.lane]))).toEqual(lanes);
+  });
+
+  it('puts the milestones of an area on its head line, whatever the tasks do', () => {
+    const row = [task('g', 'group', null, 0), task('a', 'task', 'g', 0), task('m', 'milestone', 'g', 1), task('lose', 'task', null, 1)];
+    const rows = buildAreas(row, { a: dates('2027-03-01', '2027-03-10'), m: dates('2027-03-05', '2027-03-05'), lose: dates('2027-03-01', '2027-03-02') });
+    expect(rows.map((r) => r.key)).toEqual(['none', 'g']);
+    expect(rows[1].lanes).toBe(1);
+    expect(rows[1].marks.map((item) => [item.task.id, item.lane])).toEqual([['m', 0]]);
   });
 
   it('closes a line that is no longer needed', () => {

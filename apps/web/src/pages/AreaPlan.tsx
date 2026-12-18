@@ -1,9 +1,9 @@
 import { formatDay, parseDay } from '@takto/scheduling';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Task } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
-import { buildAreas, cardStatus, weeklyLoad, type CardStatus } from '../lib/areaPlan';
+import { buildAreas, cardStatus, weeklyLoad, type AreaRow, type CardStatus } from '../lib/areaPlan';
 import { isoWeek, linkPathAt, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Anchor } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
@@ -16,9 +16,9 @@ const SIDE_NARROW = 132;
 /** Height of one line of cards inside a row, and the space above the first. */
 const LANE = 38;
 const PAD = 6;
-/** Height of a card, and the room the bar over a whole area takes above the cards. */
+/** Height of a card, and of the head line of a row: the bar over the whole area and the milestones. */
 const CARD = 30;
-const SUM = 14;
+const HEADLINE = 32;
 /** A row is never lower than its two lines of text. */
 const ROW_MIN = 52;
 const LOAD = 96;
@@ -26,6 +26,11 @@ const LOAD = 96;
 const COLOR_MODES = ['trade', 'status', 'variance'] as const;
 type ColorMode = (typeof COLOR_MODES)[number];
 const ON_OFF = ['on', 'off'] as const;
+/** Areas that hold further areas stand out, the outermost most. */
+function headClass(row: AreaRow, part: 'row' | 'lane'): string {
+  return row.hasAreas ? ` tk-plan__${part}--head-${Math.min(row.depth, 2)}` : '';
+}
+
 const STATUS_COLOR: Record<CardStatus, string> = { done: 'var(--ok)', running: 'var(--info)', late: 'var(--danger)', open: 'var(--ink-muted)' };
 
 /**
@@ -50,6 +55,14 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
   const area = useRef<HTMLDivElement>(null);
   const lanes = useRef<ReadonlyMap<string, number>>(new Map());
   // Where a double click would create an entry: the row, the day and the line under the pointer.
+  // The entry the member asked to be shown (from the warning about a contractual date).
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    scroller.current?.querySelector(`[data-task="${flash}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    const timer = window.setTimeout(() => setFlash(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const [spot, setSpot] = useState<{ row: string; day: number; lane: number } | null>(null);
 
   const data = schedule.data;
@@ -89,7 +102,12 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
 
   const { tasks, computed, calendar, progress, baseline, dependencies } = data;
   const visible = filterTasks(tasks, computed.tasks, filter);
-  const rows = buildAreas(tasks, computed.tasks, visible, collapsed, lanes.current);
+  const built = buildAreas(tasks, computed.tasks, visible, collapsed, lanes.current);
+  // Without a filter the row "events" is always there: it is where a milestone without an area is added.
+  const rows: AreaRow[] =
+    canEdit && visible === null && built[0]?.kind !== 'events'
+      ? [{ key: 'events', kind: 'events', id: null, group: null, depth: 0, number: '', hasAreas: false, collapsed: false, span: null, items: [], lanes: 1, marks: [] }, ...built]
+      : built;
   // Remembered so that an entry stays on its line when something next to it moves.
   lanes.current = new Map([...lanes.current, ...rows.flatMap((row) => row.items.map((item) => [item.task.id, item.lane] as const))]);
   const today = todayDay();
@@ -100,18 +118,18 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
   let total = 0;
   for (const row of rows) {
     const bar = row.span !== null && (row.hasAreas || row.collapsed);
-    const cards = PAD + (bar ? SUM : 0);
-    const height = Math.max(ROW_MIN, cards + (row.items.length > 0 || !bar ? row.lanes * LANE : 0) + PAD);
-    layout.set(row.id ?? 'none', { top: total, height, cards, bar });
+    // The head line carries the bar over the whole area and the milestones.
+    const head = bar || row.marks.length > 0;
+    const cards = PAD + (head ? HEADLINE : 0);
+    const height = Math.max(ROW_MIN, cards + (row.items.length > 0 || !head ? row.lanes * LANE : 0) + PAD);
+    layout.set(row.key, { top: total, height, cards, bar });
+    for (const item of row.marks) {
+      const center = xOf(timeline, item.start) + dayWidth / 2 + dragging.shift(item.task.id, 'end');
+      anchors.set(item.task.id, { x1: center - 12, x2: center + 12, y: total + PAD + HEADLINE / 2 });
+    }
     for (const item of row.items) {
-      const y = total + cards + item.lane * LANE + CARD / 2;
-      if (item.task.kind === 'milestone') {
-        const center = xOf(timeline, item.start) + dayWidth / 2 + dragging.shift(item.task.id, 'end');
-        anchors.set(item.task.id, { x1: center - 12, x2: center + 12, y });
-      } else {
-        const x1 = xOf(timeline, item.start) + dragging.shift(item.task.id, 'start');
-        anchors.set(item.task.id, { x1, x2: Math.max(xOf(timeline, item.finish + 1) + dragging.shift(item.task.id, 'end'), x1 + dayWidth), y });
-      }
+      const x1 = xOf(timeline, item.start) + dragging.shift(item.task.id, 'start');
+      anchors.set(item.task.id, { x1, x2: Math.max(xOf(timeline, item.finish + 1) + dragging.shift(item.task.id, 'end'), x1 + dayWidth), y: total + cards + item.lane * LANE + CARD / 2 });
     }
     total += height;
   }
@@ -163,7 +181,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
     setOpen(id);
   }
 
-  function add(kind: 'task' | 'group', parentId: string | null, startDay?: number) {
+  function add(kind: 'task' | 'group' | 'milestone', parentId: string | null, startDay?: number) {
     change(async () => {
       const id = await createTask(scheduleId, kind, parentId, {
         name: kind === 'group' ? t.plan.newArea : undefined,
@@ -275,7 +293,16 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
       {colorMode === 'variance' && !baseline && <p className="tk-muted" style={{ margin: 0 }}>{t.plan.noBaseline}</p>}
       <ErrorMessage>{open ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
-      <DeadlineBanner schedule={data} />
+      <DeadlineBanner
+        schedule={data}
+        onShow={(task) => {
+          // Open every area above it, so the entry is on screen.
+          const above = new Set<string>();
+          for (let parent = task.parent_id; parent; parent = tasks.find((other) => other.id === parent)?.parent_id ?? null) above.add(parent);
+          setCollapsed((old) => new Set([...old].filter((id) => !above.has(id))));
+          setFlash(task.id);
+        }}
+      />
       {rows.length === 0 && <p className="tk-muted">{t.schedule.noMatch}</p>}
       <div ref={scroller} className={'tk-plan' + (scroll.panning ? ' tk-plan--pan' : '')} style={{ ['--day-w' as string]: `${dayWidth}px` }} data-testid="area-plan">
         <div className="tk-plan__inner">
@@ -284,12 +311,12 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
               <span className="tk-overline">{t.plan.area}</span>
             </div>
             {rows.map((row) => {
-              const place = layout.get(row.id ?? 'none');
+              const place = layout.get(row.key);
               const group = row.group;
               return (
                 <div
-                  key={row.id ?? 'none'}
-                  className={'tk-plan__row' + (group ? ' tk-plan__row--group' : '') + (place?.bar ? ' tk-plan__row--head' : '')}
+                  key={row.key}
+                  className={'tk-plan__row' + (group ? ' tk-plan__row--group' : '') + headClass(row, 'row')}
                   style={{ height: place?.height, gridTemplateColumns: 'auto minmax(0, 1fr) auto', gap: 'var(--space-1)', paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--space-3))` }}
                 >
                   {group ? (
@@ -318,20 +345,25 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                         <strong>{group.name}</strong>
                       </button>
                     ) : (
-                      <strong className="tk-muted" style={{ padding: '0 var(--space-1)' }}>
-                        {t.plan.noArea}
+                      <strong className={row.kind === 'events' ? undefined : 'tk-muted'} style={{ padding: '0 var(--space-1)' }}>
+                        {row.kind === 'events' ? t.plan.events : t.plan.noArea}
                       </strong>
                     )}
                     <span className="tk-caption" style={{ padding: '0 var(--space-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {place?.bar && row.span ? t.plan.span(formatDate(formatDay(row.span.start)), formatDate(formatDay(row.span.finish))) : t.plan.count(row.items.length)}
+                      {place?.bar && row.span ? t.plan.span(formatDate(formatDay(row.span.start)), formatDate(formatDay(row.span.finish))) : row.kind === 'events' ? t.plan.eventCount(row.marks.length) : t.plan.count(row.items.length)}
                       {group && row.span ? ` · ${progress[group.id] ?? 0} %` : ''}
                     </span>
                   </div>
-                  {canEdit && (
-                    <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={busy} aria-label={t.plan.addIn(group?.name ?? t.plan.noArea)} title={t.plan.addIn(group?.name ?? t.plan.noArea)} onClick={() => add('task', row.id)}>
-                      <Icon name="plus" />
-                    </button>
-                  )}
+                  {canEdit &&
+                    (row.kind === 'events' ? (
+                      <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={busy} aria-label={t.plan.addEvent} title={t.plan.addEvent} onClick={() => add('milestone', null)}>
+                        <Icon name="plus" />
+                      </button>
+                    ) : (
+                      <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={busy} aria-label={t.plan.addIn(group?.name ?? t.plan.noArea)} title={t.plan.addIn(group?.name ?? t.plan.noArea)} onClick={() => add('task', row.id)}>
+                        <Icon name="plus" />
+                      </button>
+                    ))}
                 </div>
               );
             })}
@@ -370,45 +402,45 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                 </svg>
               )}
               {rows.map((row) => {
-                const place = layout.get(row.id ?? 'none');
+                const place = layout.get(row.key);
                 const cards = place?.cards ?? PAD;
                 return (
                   <div
-                    key={row.id ?? 'none'}
-                    className={'tk-plan__lane' + (place?.bar ? ' tk-plan__lane--group' : '')}
-                    data-area={row.id ?? 'none'}
+                    key={row.key}
+                    className={'tk-plan__lane' + headClass(row, 'lane')}
+                    data-area={row.key}
                     style={{ height: place?.height }}
                     onPointerMove={(event) => {
                       // Only over free space, and not while something is dragged or the view is moved.
-                      const day = event.target === event.currentTarget && canEdit && !row.collapsed && !dragging.drag && !scroll.panning && event.pointerType !== 'touch' ? scroll.dayAt(event.clientX) : null;
+                      const day = event.target === event.currentTarget && canEdit && row.kind !== 'events' && !row.collapsed && !dragging.drag && !scroll.panning && event.pointerType !== 'touch' ? scroll.dayAt(event.clientX) : null;
                       if (day === null) {
                         if (spot) setSpot(null);
                         return;
                       }
                       const y = event.clientY - event.currentTarget.getBoundingClientRect().top - cards;
                       const lane = Math.max(0, Math.min(row.lanes - 1, Math.floor(y / LANE)));
-                      const key = row.id ?? 'none';
+                      const key = row.key;
                       if (!spot || spot.row !== key || spot.day !== day || spot.lane !== lane) setSpot({ row: key, day, lane });
                     }}
                     onPointerLeave={() => spot && setSpot(null)}
                     onDoubleClick={(event) => {
                       const day = scroll.dayAt(event.clientX);
-                      if (canEdit && !busy && !row.collapsed && event.target === event.currentTarget && day !== null) add('task', row.id, day);
+                      if (canEdit && !busy && row.kind !== 'events' && !row.collapsed && event.target === event.currentTarget && day !== null) add('task', row.id, day);
                     }}
                   >
-                    {spot && spot.row === (row.id ?? 'none') && (
+                    {spot && spot.row === (row.key) && (
                       <div className="tk-plan__spot" data-testid="spot" style={{ left: xOf(timeline, spot.day), width: Math.max(dayWidth, 26), top: cards + spot.lane * LANE }} title={t.plan.spotHint}>
                         <Icon name="plus" />
                       </div>
                     )}
                     {place?.bar && row.span && (
-                      <div className="tk-plan__sum" data-sum={row.id} style={{ left: xOf(timeline, row.span.start), width: xOf(timeline, row.span.finish + 1) - xOf(timeline, row.span.start), top: PAD + 2 }} />
+                      <div className="tk-plan__sum" data-sum={row.id} style={{ left: xOf(timeline, row.span.start), width: xOf(timeline, row.span.finish + 1) - xOf(timeline, row.span.start), top: PAD + HEADLINE / 2 - 3 }} />
                     )}
-                    {row.items.map((item) => {
+                    {[...row.marks, ...row.items].map((item) => {
                       const { task } = item;
                       const dates = computed.tasks[task.id];
                       const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
-                      const top = cards + item.lane * LANE;
+                      const top = task.kind === 'milestone' ? PAD + 1 : cards + item.lane * LANE;
                       const count = counts[task.id] ?? 0;
                       const isTarget = dragging.drag?.mode === 'link' && dragging.drag.target === task.id;
                       const common = {
@@ -435,12 +467,12 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                           <div key={task.id}>
                             <div
                               {...common}
-                              className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isTarget ? ' tk-bar--target' : '')}
+                              className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isTarget || flash === task.id ? ' tk-bar--target' : '')}
                               style={{ left: center, top: top + 6, cursor: canEdit ? 'grab' : 'pointer', touchAction: 'none', background: trade ? `var(--trade-${trade.color})` : undefined }}
                               aria-label={label}
                               title={label}
                             />
-                            <span className="tk-ms__label" style={{ left: center + 16, top: top + 7, pointerEvents: 'none' }}>
+                            <span className={'tk-ms__label tk-ms__tag' + (overrun > 0 ? ' tk-ms__tag--late' : '')} style={{ left: center + 15, top: top + 4, pointerEvents: 'none' }}>
                               {task.is_contractual && <Icon name="lock" />}
                               {date.slice(0, 6)} {task.name}
                               {overrun > 0 && <span style={{ color: 'var(--danger)' }}> · {t.deadline.late(overrun)}</span>}
@@ -458,7 +490,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                         <div
                           key={task.id}
                           {...common}
-                          className={'tk-bar tk-bar--card tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (plain ? ' tk-bar--status' : '') + (dates?.critical ? ' tk-bar--critical' : '') + (isTarget ? ' tk-bar--target' : '')}
+                          className={'tk-bar tk-bar--card tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (plain ? ' tk-bar--status' : '') + (dates?.critical ? ' tk-bar--critical' : '') + (isTarget || flash === task.id ? ' tk-bar--target' : '')}
                           style={{ left, width: (box?.x2 ?? left) - left, top, ['--c' as string]: color, cursor: canEdit ? 'grab' : 'pointer', touchAction: 'none' }}
                           aria-label={label}
                           title={label + (detail ? ` · ${detail}` : '') + ` · ${done} %`}

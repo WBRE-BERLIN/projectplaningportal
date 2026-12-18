@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, type ScheduleData, type Trade } from '../api';
+import { api, type ScheduleData, type Task, type Trade } from '../api';
 import { Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { isFiltering, NO_FILTER, type TaskFilter } from '../lib/taskTree';
@@ -63,18 +63,26 @@ export function ExportButtons({ scheduleId }: { scheduleId: string }) {
   );
 }
 
-/** Names the contractual milestones the plan does not keep. Shows nothing when all are kept. */
-export function DeadlineBanner({ schedule }: { schedule: ScheduleData }) {
+/**
+ * Names the contractual milestones the plan does not keep. Shows nothing when all are kept.
+ * With `onShow`, each one is a button that brings the milestone on screen.
+ */
+export function DeadlineBanner({ schedule, onShow }: { schedule: ScheduleData; onShow?: (task: Task) => void }) {
   const late = schedule.tasks.filter((task) => (schedule.computed.tasks[task.id]?.deadline_overrun_days ?? 0) > 0);
   if (late.length === 0) return null;
+  const text = (task: Task) => t.deadline.entry(task.name, task.start_date ? formatDate(task.start_date) : '', schedule.computed.tasks[task.id]?.deadline_overrun_days ?? 0);
   return (
     <div className="tk-banner" role="alert">
       <Icon name="alert" />
       <span>
         {t.deadline.banner(late.length)}{' '}
-        {late
-          .map((task) => t.deadline.entry(task.name, task.start_date ? formatDate(task.start_date) : '', schedule.computed.tasks[task.id]?.deadline_overrun_days ?? 0))
-          .join(' · ')}
+        {onShow
+          ? late.map((task) => (
+              <button key={task.id} className="tk-btn tk-btn--ghost" style={{ height: 'auto', minHeight: 0, padding: '0 var(--space-1)', textDecoration: 'underline' }} title={t.deadline.show} onClick={() => onShow(task)}>
+                {text(task)}
+              </button>
+            ))
+          : late.map(text).join(' · ')}
       </span>
     </div>
   );

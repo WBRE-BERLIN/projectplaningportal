@@ -27,23 +27,23 @@ Regeln:
 | 0.9 | Kruse | Ansicht „Bereiche“ ausgebaut: Abhängigkeitspfeile auch über Zeilen hinweg, Bereiche zum Zuklappen mit Balken über die ganze Dauer, Vertragstermine mit Schloss und Datum, Färbung nach Gewerk, Status oder Soll-Ist, Wartezeiten (z. B. Trockenzeit) als schraffierte Karten, Verknüpfen durch Ziehen, Rückgängig/Wiederholen, Auslastung je Kalenderwoche |
 | 0.10 | van Burik | Flüssige Bedienung in „Bereiche“ und „Gantt“: Änderungen erscheinen sofort (die Engine rechnet im Browser vor, der Server bestätigt), mehrere Züge hintereinander ohne Warten, Markierung an der Stelle, an der ein Doppelklick anlegt, sichtbare Anfasser für Dauer und Verknüpfung, Einträge bleiben beim Verschieben auf ihrer Linie |
 | 0.11 | Šimunić | Standardgewerke eines Hochbaus per Knopf, mit Richtwerten für Trocken- und Aushärtezeiten je Gewerk; am Vorgang schlägt Takto die Wartezeit seines Gewerks vor und setzt sie zwischen den Vorgang und seine Nachfolger |
+| 0.12 | Pantelić | Ansicht „Bereiche“: Meilensteine auf der Kopflinie ihres Bereichs, Zeile „Ereignisse“ für Meilensteine ohne Bereich, abgesetzte Kopfzeilen je Ebene, Kalenderwochen auch im Tagesmaßstab, Sprung von der Warnung zum verletzten Vertragstermin im Plan |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Pantelić (Marko Pantelić)
-2. Kovač (Niko Kovač)
-3. Deisler (Sebastian Deisler)
-4. Rekdal (Kjetil Rekdal)
-5. Sverrisson (Eyjólfur Sverrisson)
-6. Horr (Lorenz Horr)
-7. Kliemann (Uwe Kliemann)
-8. Sidka (Wolfgang Sidka)
-9. Granitza (Karl-Heinz Granitza)
-10. Brück (Holger Brück)
-11. Nigbur (Norbert Nigbur)
+1. Kovač (Niko Kovač)
+2. Deisler (Sebastian Deisler)
+3. Rekdal (Kjetil Rekdal)
+4. Sverrisson (Eyjólfur Sverrisson)
+5. Horr (Lorenz Horr)
+6. Kliemann (Uwe Kliemann)
+7. Sidka (Wolfgang Sidka)
+8. Granitza (Karl-Heinz Granitza)
+9. Brück (Holger Brück)
+10. Nigbur (Norbert Nigbur)
 
 Ist die Liste aufgebraucht, wird sie mit weiteren Hertha-Spielern verlängert.
