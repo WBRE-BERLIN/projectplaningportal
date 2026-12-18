@@ -28,12 +28,20 @@ Unter *Settings → Secrets and variables → Actions* diese **Secrets** anlegen
 | `FTP_SERVER` | FTP-Server des Accounts, z. B. `<login>.kasserver.com` |
 | `FTP_USERNAME` | der FTP-Benutzer aus Schritt 4 |
 | `FTP_PASSWORD` | dessen Passwort |
-| `PRODUCTION_ENV` | der vollständige Inhalt der `.env` für den Server, siehe unten |
+| `TAKTO_OPS_TOKEN` | derselbe Wert wie `TAKTO_OPS_TOKEN` in der `.env` auf dem Server |
 
 Optionale **Variablen**: `DEPLOY_PATH` (Zielordner relativ zum FTP-Benutzer, Standard `./`) und
 `APP_URL` (Standard `https://takto.wbre.info`).
 
-### Inhalt von `PRODUCTION_ENV`
+### Die `.env` auf dem Server
+
+Die Konfiguration liegt nur auf dem Server unter `/takto.wbre.info/.env` (eine Ebene über `public/`,
+von außen nicht abrufbar) und wird dort per FTP oder im KAS-WebFTP angesehen und bearbeitet. Das
+Ausrollen überschreibt sie nicht. Änderungen wirken sofort, ein neues Ausrollen ist nur nötig, wenn
+`TAKTO_BOOTSTRAP_…` greifen soll. Wird `TAKTO_OPS_TOKEN` geändert, muss das gleichnamige GitHub-Secret
+denselben Wert bekommen.
+
+Inhalt:
 
 ```ini
 APP_NAME=Takto
@@ -106,7 +114,7 @@ Beim ersten Ausrollen legt die Anwendung die Organisation aus `TAKTO_BOOTSTRAP_O
 schickt eine Admin-Einladung an `TAKTO_BOOTSTRAP_ADMIN_EMAIL`. Der Link kommt nur per E-Mail und steht
 nicht im Protokoll der Pipeline. Schlägt der Versand fehl, bricht das Ausrollen mit einem Fehler ab und
 versucht es beim nächsten Lauf erneut – dann die `MAIL_…`-Werte prüfen. Solange noch niemand Mitglied ist, lässt sich die Adresse korrigieren: `TAKTO_BOOTSTRAP_ADMIN_EMAIL`
-in `PRODUCTION_ENV` ändern und neu ausrollen – die alte Einladung wird zurückgezogen, die neue
+in der `.env` ändern und neu ausrollen – die alte Einladung wird zurückgezogen, die neue
 verschickt. Sobald das erste Mitglied existiert, werden die beiden Werte ignoriert.
 
 ## Was noch fehlt

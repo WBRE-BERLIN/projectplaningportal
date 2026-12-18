@@ -35,22 +35,27 @@ jobs:
         working-directory: apps/api
         run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
-      - name: Write production configuration
+      - name: Read the ops token
         working-directory: apps/api
         env:
+          OPS_TOKEN: ${{ secrets.TAKTO_OPS_TOKEN }}
           PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
         run: |
-          test -n "$PRODUCTION_ENV" || { echo "Secret PRODUCTION_ENV is missing"; exit 1; }
-          printf '%s\n' "$PRODUCTION_ENV" > .env
-          grep -q '^APP_KEY=base64:' .env || { echo "APP_KEY is missing in PRODUCTION_ENV"; exit 1; }
-          grep -q '^TAKTO_OPS_TOKEN=.\+' .env || { echo "TAKTO_OPS_TOKEN is missing in PRODUCTION_ENV"; exit 1; }
-          # FTP does not create empty directories; Laravel needs these to exist.
+          # The .env lives only on the server and is edited there. The pipeline needs just the token
+          # for the two ops endpoints; the former PRODUCTION_ENV secret is still read as a fallback.
+          if [ -z "$OPS_TOKEN" ]; then
+            OPS_TOKEN=$(printf '%s\n' "$PRODUCTION_ENV" | grep '^TAKTO_OPS_TOKEN=' | cut -d= -f2- || true)
+          fi
+          test -n "$OPS_TOKEN" || { echo "Secret TAKTO_OPS_TOKEN is missing"; exit 1; }
+          echo "::add-mask::$OPS_TOKEN"
+          echo "OPS_TOKEN=$OPS_TOKEN" >> "$GITHUB_ENV"
+          # Zip keeps directories only if they hold a file; Laravel needs these to exist.
           find storage bootstrap/cache -type d -exec touch {}/.keep \;
 
       - name: Pack release
         working-directory: apps/api
         run: |
-          # One archive instead of thousands of single FTP transfers; .env travels separately.
+          # One archive instead of thousands of single FTP transfers; the server's .env is not touched.
           zip -qr "$RUNNER_TEMP/release.zip" . \
             -x '.env' -x '.env.*' -x '.git*' -x '*/.git*' -x 'tests/*' -x 'phpunit.xml' \
             -x 'storage/logs/*.log' -x 'database/*.sqlite'
@@ -73,7 +78,6 @@ jobs:
             curl --silent --show-error --fail --ssl-reqd --netrc-file "$RUNNER_TEMP/netrc" \
               --ftp-create-dirs --retry 4 --retry-all-errors --retry-delay 5 -T "$1" "$base/$2"
           }
-          put .env .env
           put public/ops-deploy.php public/ops-deploy.php
           put "$RUNNER_TEMP/release.zip" release.zip
           rm -f "$RUNNER_TEMP/netrc"
@@ -83,18 +87,14 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL || 'https://takto.wbre.info' }}
         run: |
-          TOKEN=$(grep '^TAKTO_OPS_TOKEN=' .env | cut -d= -f2-)
-          echo "::add-mask::$TOKEN"
-          curl --fail-with-body --silent --show-error --max-time 300 -X POST -H "Authorization: Bearer $TOKEN" -H "X-Ops-Token: $TOKEN" "$APP_URL/ops-deploy.php"
+          curl --fail-with-body --silent --show-error --max-time 300 -X POST -H "Authorization: Bearer $OPS_TOKEN" -H "X-Ops-Token: $OPS_TOKEN" "$APP_URL/ops-deploy.php"
 
       - name: Run database migrations
         working-directory: apps/api
         env:
           APP_URL: ${{ vars.APP_URL || 'https://takto.wbre.info' }}
         run: |
-          TOKEN=$(grep '^TAKTO_OPS_TOKEN=' .env | cut -d= -f2-)
-          echo "::add-mask::$TOKEN"
-          curl --fail-with-body --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $TOKEN" "$APP_URL/ops/migrate"
+          curl --fail-with-body --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $OPS_TOKEN" "$APP_URL/ops/migrate"
 
       - name: Check that the application answers
         env:
