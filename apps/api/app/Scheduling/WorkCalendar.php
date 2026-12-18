@@ -21,10 +21,15 @@ final class WorkCalendar
 
     private int $scanned;
 
+    private ?string $region;
+
+    /** @var array<int, array<int, true>> year => day numbers of the region's public holidays */
+    private array $regionDays = [];
+
     /**
-     * @param  mixed  $calendar  ['workingWeekdays' => int[], 'nonWorkingDates' => string[]]
+     * @param  mixed  $calendar  ['workingWeekdays' => int[], 'nonWorkingDates' => string[], 'holidayRegion' => ?string]
      *
-     * @throws InvalidArgumentException if no weekday is worked or a date is malformed
+     * @throws InvalidArgumentException if no weekday is worked, a date is malformed or the region is unknown
      */
     public function __construct(mixed $calendar, private readonly int $originDay)
     {
@@ -47,7 +52,35 @@ final class WorkCalendar
             }
             $this->holidays[$day] = true;
         }
+        $region = $calendar['holidayRegion'] ?? null;
+        if ($region !== null && ! Holidays::isRegion($region)) {
+            throw new InvalidArgumentException('invalid_calendar');
+        }
+        $this->region = $region;
         $this->scanned = $originDay;
+    }
+
+    /** ISO weekday of a day number, 1 = Monday … 7 = Sunday. 1970-01-01 was a Thursday. */
+    public static function weekday(int $day): int
+    {
+        return ((($day + 3) % 7) + 7) % 7 + 1;
+    }
+
+    private function isPublicHoliday(int $day): bool
+    {
+        if ($this->region === null) {
+            return false;
+        }
+        $year = (int) gmdate('Y', $day * 86400);
+        $this->regionDays[$year] ??= Holidays::days($this->region, $year);
+
+        return isset($this->regionDays[$year][$day]);
+    }
+
+    /** Whether work happens on this day (any day, also before the project start). */
+    public function isWorkingDay(int $day): bool
+    {
+        return isset($this->worked[self::weekday($day)]) && ! isset($this->holidays[$day]) && ! $this->isPublicHoliday($day);
     }
 
     /** Days since 1970-01-01, or null if the text is no real date. */
@@ -70,9 +103,7 @@ final class WorkCalendar
 
     private function scanOne(): void
     {
-        // 1970-01-01 was a Thursday.
-        $weekday = ((($this->scanned + 3) % 7) + 7) % 7 + 1;
-        if (isset($this->worked[$weekday]) && ! isset($this->holidays[$this->scanned])) {
+        if ($this->isWorkingDay($this->scanned)) {
             $this->days[] = $this->scanned;
         }
         $this->scanned++;

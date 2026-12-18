@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ClosureController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\MicrosoftController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TradeController;
 use App\Http\Middleware\RequireOrganization;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +48,12 @@ Route::prefix('api')->group(function () {
             Route::post('/schedules/{scheduleId}/dependencies', [DependencyController::class, 'store']);
             Route::patch('/dependencies/{id}', [DependencyController::class, 'update']);
             Route::delete('/dependencies/{id}', [DependencyController::class, 'destroy']);
+            Route::post('/projects/{projectId}/closures', [ClosureController::class, 'store']);
+            Route::delete('/closures/{id}', [ClosureController::class, 'destroy']);
+            Route::get('/trades', [TradeController::class, 'index']);
+            Route::post('/trades', [TradeController::class, 'store']);
+            Route::patch('/trades/{id}', [TradeController::class, 'update']);
+            Route::delete('/trades/{id}', [TradeController::class, 'destroy']);
         });
 
         Route::middleware(RequireOrganization::class.':admin')->group(function () {

@@ -1,3 +1,4 @@
+import { holidayDays, isHolidayRegion, type HolidayRegion } from './holidays';
 import type { IsoDate, WorkCalendarInput } from './types';
 
 /** Days since 1970-01-01 for a proleptic Gregorian date, or null if the text is no real date. */
@@ -17,7 +18,7 @@ export function formatDay(day: number): IsoDate {
 }
 
 /** ISO weekday of a day number, 1 = Monday … 7 = Sunday. 1970-01-01 was a Thursday. */
-function weekday(day: number): number {
+export function weekday(day: number): number {
   return ((((day + 3) % 7) + 7) % 7) + 1;
 }
 
@@ -31,8 +32,11 @@ export class WorkCalendar {
   /** Day numbers of the working days found so far; position = index. */
   private readonly days: number[] = [];
   private scanned: number;
+  private readonly region: HolidayRegion | null;
+  /** Public holidays of the region, per year, filled when a year is first needed. */
+  private readonly regionDays = new Map<number, Set<number>>();
 
-  /** @throws Error('invalid_calendar') if no weekday is worked or a date is malformed */
+  /** @throws Error('invalid_calendar') if no weekday is worked, a date is malformed or the region is unknown */
   constructor(calendar: WorkCalendarInput, private readonly originDay: number) {
     for (let i = 0; i <= 7; i++) this.worked.push(false);
     if (!Array.isArray(calendar?.workingWeekdays) || !Array.isArray(calendar?.nonWorkingDates)) throw new Error('invalid_calendar');
@@ -46,11 +50,23 @@ export class WorkCalendar {
       if (day === null) throw new Error('invalid_calendar');
       this.holidays.add(day);
     }
+    const region = calendar.holidayRegion ?? null;
+    if (region !== null && !isHolidayRegion(region)) throw new Error('invalid_calendar');
+    this.region = region;
     this.scanned = originDay;
   }
 
-  private isWorkingDay(day: number): boolean {
-    return this.worked[weekday(day)] && !this.holidays.has(day);
+  private isPublicHoliday(day: number): boolean {
+    if (this.region === null) return false;
+    const year = new Date(day * 86_400_000).getUTCFullYear();
+    let days = this.regionDays.get(year);
+    if (!days) this.regionDays.set(year, (days = holidayDays(this.region, year)));
+    return days.has(day);
+  }
+
+  /** Whether work happens on this day (any day, also before the project start). */
+  isWorkingDay(day: number): boolean {
+    return this.worked[weekday(day)] && !this.holidays.has(day) && !this.isPublicHoliday(day);
   }
 
   private scanOne(): void {

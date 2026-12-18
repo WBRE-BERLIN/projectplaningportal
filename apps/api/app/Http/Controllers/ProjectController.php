@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Project;
+use App\Scheduling\Holidays;
+use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
     use ScopesToOrganization;
+
+    public function __construct(private ScheduleChanges $changes) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -18,7 +23,7 @@ class ProjectController extends Controller
 
         return response()->json([
             'projects' => Project::query()->where('organization_id', $membership->organization_id)
-                ->with('schedules')->orderBy('name')->get()->map($this->present(...)),
+                ->with(['schedules', 'closures'])->orderBy('name')->get()->map($this->present(...)),
         ]);
     }
 
@@ -49,7 +54,15 @@ class ProjectController extends Controller
     {
         $membership = $this->requirePlanner($request);
         $project = $this->findProject($membership, $id);
-        $project->update($this->validated($request, required: false));
+        $project->fill($this->validated($request, required: false));
+        // Start and calendar move the dates of every schedule, so the change goes into their logs.
+        $moved = array_intersect_key($project->getDirty(), ['start_date' => true, 'holiday_region' => true, 'working_weekdays' => true]);
+        DB::transaction(function () use ($project, $request, $moved) {
+            $project->save();
+            if ($moved !== []) {
+                $this->changes->applyToProject($project, $request->user(), 'calendar.changed', $moved);
+            }
+        });
 
         return response()->json($this->present($project->load('schedules')));
     }
@@ -67,11 +80,21 @@ class ProjectController extends Controller
     {
         $presence = $required ? 'required' : 'sometimes';
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => [$presence, 'string', 'max:255'],
             'number' => ['sometimes', 'nullable', 'string', 'max:50'],
             'start_date' => [$presence, 'date_format:Y-m-d'],
+            // Null: no public holidays.
+            'holiday_region' => ['sometimes', 'nullable', Rule::in(Holidays::REGIONS)],
+            'working_weekdays' => ['sometimes', 'array', 'min:1'],
+            'working_weekdays.*' => ['integer', 'between:1,7', 'distinct'],
         ]);
+        if (isset($data['working_weekdays'])) {
+            sort($data['working_weekdays']);
+            $data['working_weekdays'] = implode('', $data['working_weekdays']);
+        }
+
+        return $data;
     }
 
     /** @return array<string, mixed> */
@@ -82,6 +105,7 @@ class ProjectController extends Controller
             'name' => $project->name,
             'number' => $project->number,
             'start_date' => $project->start_date,
+            ...$project->calendarToApi(),
             'schedules' => $project->schedules->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values(),
         ];
     }

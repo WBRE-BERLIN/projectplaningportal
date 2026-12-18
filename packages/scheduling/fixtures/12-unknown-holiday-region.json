@@ -1,0 +1,35 @@
+{
+  "description": "An unknown holiday region is an invalid calendar.",
+  "input": {
+    "projectStart": "2027-05-05",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": [],
+      "holidayRegion": "DE-XX"
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": []
+  },
+  "expected": {
+    "ok": false,
+    "errors": [
+      {
+        "code": "invalid_calendar"
+      }
+    ]
+  }
+}
