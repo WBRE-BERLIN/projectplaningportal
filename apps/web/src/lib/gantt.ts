@@ -77,17 +77,24 @@ export interface Box {
 
 const STUB = 10;
 
+/** A bar anywhere on the plan: horizontal extent and the height of its middle, in px. */
+export interface Anchor {
+  x1: number;
+  x2: number;
+  y: number;
+}
+
 /**
- * Right-angled connector for a dependency, from the predecessor's start or end to the successor's
- * start or end, and the arrow head at the successor.
+ * Right-angled connector for a dependency between two bars at any height. `gap`: how far above or
+ * below the predecessor the line runs when it has to go around.
  */
-export function linkPath(type: DependencyType, from: Box, to: Box, rowHeight: number): { path: string; head: string } {
+export function linkPathAt(type: DependencyType, from: Anchor, to: Anchor, gap: number): { path: string; head: string } {
   const leavesRight = type === 'FS' || type === 'FF';
   const entersLeft = type === 'FS' || type === 'SS';
   const sx = leavesRight ? from.x2 : from.x1;
   const ex = entersLeft ? to.x1 : to.x2;
-  const y1 = from.row * rowHeight + rowHeight / 2;
-  const y2 = to.row * rowHeight + rowHeight / 2;
+  const y1 = from.y;
+  const y2 = to.y;
   const exit = sx + (leavesRight ? STUB : -STUB);
   const entry = ex + (entersLeft ? -STUB : STUB);
 
@@ -100,9 +107,19 @@ export function linkPath(type: DependencyType, from: Box, to: Box, rowHeight: nu
     path = `M${sx} ${y1}H${exit}V${y2}H${ex}`;
   } else {
     // The successor's end lies behind the exit: go around between the rows.
-    const middle = y1 + (y2 > y1 ? rowHeight / 2 : -rowHeight / 2);
+    const middle = y1 + (y2 >= y1 ? gap : -gap);
     path = `M${sx} ${y1}H${exit}V${middle}H${entry}V${y2}H${ex}`;
   }
   const back = entersLeft ? -6 : 6;
   return { path, head: `${ex},${y2} ${ex + back},${y2 - 4} ${ex + back},${y2 + 4}` };
+}
+
+/**
+ * Right-angled connector for a dependency, from the predecessor's start or end to the successor's
+ * start or end, and the arrow head at the successor. Rows of equal height.
+ */
+export function linkPath(type: DependencyType, from: Box, to: Box, rowHeight: number): { path: string; head: string } {
+  const y = (box: Box) => box.row * rowHeight + rowHeight / 2;
+  if (from.row === to.row) return linkPathAt(type, { ...from, y: y(from) }, { ...to, y: y(to) }, -rowHeight / 2);
+  return linkPathAt(type, { ...from, y: y(from) }, { ...to, y: y(to) }, rowHeight / 2);
 }

@@ -34,6 +34,9 @@ const paths = {
   left: 'M15 6l-6 6 6 6',
   menu: 'M4 7h16M4 12h16M4 17h16',
   copy: 'M8 8h11v12H8zM5 16V4h11',
+  undo: 'M8 5L3 10l5 5M3 10h11a5 5 0 0 1 0 10h-4',
+  redo: 'M16 5l5 5-5 5M21 10H10a5 5 0 0 0 0 10h4',
+  chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {

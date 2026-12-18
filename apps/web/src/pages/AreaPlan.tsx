@@ -1,13 +1,13 @@
 import { formatDay, parseDay } from '@takto/scheduling';
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { api, type Task } from '../api';
+import type { Task } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
-import { buildAreas } from '../lib/areaPlan';
-import { nextWorkingDay, timelineFor, workingDaysBetween, xOf } from '../lib/gantt';
+import { buildAreas, cardStatus, weeklyLoad, type CardStatus } from '../lib/areaPlan';
+import { isoWeek, linkPathAt, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Anchor } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, todayDay, UndoControls, useBarDrag, usePlan, usePlanScroll, useStored, ZoomControls, type Zoom } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { DeadlineBanner, mayReport } from './ScheduleTools';
 
@@ -16,14 +16,31 @@ const SIDE_NARROW = 132;
 /** Height of one line of cards inside a row, and the space above the first. */
 const LANE = 38;
 const PAD = 6;
+/** Height of a card, and the room the bar over a whole area takes above the cards. */
+const CARD = 30;
+const SUM = 14;
+/** A row is never lower than its two lines of text. */
+const ROW_MIN = 52;
+const LOAD = 96;
+
+const COLOR_MODES = ['trade', 'status', 'variance'] as const;
+type ColorMode = (typeof COLOR_MODES)[number];
+const ON_OFF = ['on', 'off'] as const;
+const STATUS_COLOR: Record<CardStatus, string> = { done: 'var(--ok)', running: 'var(--info)', late: 'var(--danger)', open: 'var(--ink-muted)' };
 
 /**
  * The plan by location: one row per area (a group such as a building section or a floor), the
- * tasks in it side by side on the time axis, coloured by trade. Dates come from the engine on
- * the server; dragging only sends a new start date or duration.
+ * tasks in it side by side on the time axis, coloured by trade, status or against the baseline.
+ * Areas can be closed; an area that holds further areas shows a bar over its whole time. Arrows
+ * follow the dependencies across rows. Dates come from the engine on the server; dragging only
+ * sends a new start date, duration or link.
  */
-export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; userId: string }) {
-  const { schedule, trades, error, setError, busy, change } = usePlan(scheduleId);
+export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; userId: string; baselineId: string | null }) {
+  const { schedule, trades, error, setError, busy, change, patch, link, history, undo, redo } = usePlan(scheduleId, baselineId);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [colorMode, setColorMode] = useStored<ColorMode>('takto.plan.color', 'trade', COLOR_MODES);
+  const [arrows, setArrows] = useStored('takto.plan.arrows', 'on', ON_OFF);
+  const [load, setLoad] = useStored('takto.plan.load', 'off', ON_OFF);
   const reports = useReports(scheduleId).data ?? [];
   const [zoom, setZoom] = useState<Zoom>('day');
   const [open, setOpen] = useState<string | null>(null);
@@ -46,25 +63,82 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
     enabled: canEdit && !busy,
     dayWidth,
     area,
-    onDrop: (task, mode, days) => {
+    onDrop: (task, mode, days, target) => {
+      if (mode === 'link') {
+        if (target) link(task.id, target);
+        return;
+      }
       const dates = data?.computed.tasks[task.id];
       if (!data || !dates?.early_start || !dates.early_finish) return;
       const start = parseDay(dates.early_start);
       const finish = parseDay(dates.early_finish);
       if (start === null || finish === null) return;
-      if (mode === 'move') change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(start + days) }));
+      if (mode === 'move') patch(task, { start_date: formatDay(start + days) });
       else if (mode === 'resize') {
         const duration_days = workingDaysBetween(data.calendar, start, finish + days);
-        if (duration_days !== task.duration_days) change(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
+        if (duration_days !== task.duration_days) patch(task, { duration_days });
       }
     },
   });
 
   if (schedule.isPending || !data || !timeline) return schedule.isError ? <ErrorMessage>{t.errors.unknown}</ErrorMessage> : <p className="tk-muted">{t.common.loading}</p>;
 
-  const { tasks, computed, calendar, progress } = data;
+  const { tasks, computed, calendar, progress, baseline, dependencies } = data;
   const visible = filterTasks(tasks, computed.tasks, filter);
-  const rows = buildAreas(tasks, computed.tasks, visible);
+  const rows = buildAreas(tasks, computed.tasks, visible, collapsed);
+  const today = todayDay();
+
+  // Where every row and every card sits, so the arrows can run between rows.
+  const layout = new Map<string, { top: number; height: number; cards: number; bar: boolean }>();
+  const anchors = new Map<string, Anchor>();
+  let total = 0;
+  for (const row of rows) {
+    const bar = row.span !== null && (row.hasAreas || row.collapsed);
+    const cards = PAD + (bar ? SUM : 0);
+    const height = Math.max(ROW_MIN, cards + (row.items.length > 0 || !bar ? row.lanes * LANE : 0) + PAD);
+    layout.set(row.id ?? 'none', { top: total, height, cards, bar });
+    for (const item of row.items) {
+      const y = total + cards + item.lane * LANE + CARD / 2;
+      if (item.task.kind === 'milestone') {
+        const center = xOf(timeline, item.start) + dayWidth / 2 + dragging.shift(item.task.id, 'end');
+        anchors.set(item.task.id, { x1: center - 12, x2: center + 12, y });
+      } else {
+        const x1 = xOf(timeline, item.start) + dragging.shift(item.task.id, 'start');
+        anchors.set(item.task.id, { x1, x2: Math.max(xOf(timeline, item.finish + 1) + dragging.shift(item.task.id, 'end'), x1 + dayWidth), y });
+      }
+    }
+    total += height;
+  }
+  const source = dragging.drag?.mode === 'link' ? anchors.get(dragging.drag.id) : undefined;
+
+  /** The colour of a card in the chosen colouring; `plain`: one of the status colours, with their text colour. */
+  const paint = (task: Task, start: number, finish: number): { color: string; plain: boolean } => {
+    // A waiting time has no progress to report, so it is never behind.
+    if (colorMode === 'status' && task.is_waiting) return { color: 'var(--ink-muted)', plain: true };
+    if (colorMode === 'status') return { color: STATUS_COLOR[cardStatus(progress[task.id] ?? 0, start, finish, today)], plain: true };
+    if (colorMode === 'variance') {
+      const days = baseline?.tasks[task.id]?.finish_variance_days;
+      return { color: days === null || days === undefined ? 'var(--ink-muted)' : days > 0 ? 'var(--danger)' : days === 0 ? 'var(--ok)' : 'var(--info)', plain: true };
+    }
+    const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
+    return { color: trade ? `var(--trade-${trade.color})` : 'var(--ink-muted)', plain: false };
+  };
+
+  const weeks = Math.floor(timeline.days / 7);
+  const weekly =
+    load === 'on'
+      ? weeklyLoad(
+          tasks
+            .filter((task) => task.kind === 'task' && !task.is_waiting && (visible === null || visible.has(task.id)))
+            .flatMap((task) => {
+              const start = parseDay(computed.tasks[task.id]?.early_start ?? '');
+              const finish = parseDay(computed.tasks[task.id]?.early_finish ?? '');
+              return start === null || finish === null ? [] : [{ start, finish }];
+            }),
+          timeline.firstDay,
+          weeks,
+        )
+      : null;
   const tradeOf = new Map(trades.map((trade) => [trade.id, trade]));
   const counts = reportCounts(reports);
   const disrupted = new Set<string>();
@@ -105,9 +179,9 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
     const step = event.key === 'ArrowRight' ? 1 : -1;
     if (event.shiftKey) {
       const duration_days = (task.duration_days ?? 1) + step;
-      if (task.kind === 'task' && duration_days >= 1) change(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
+      if (task.kind === 'task' && duration_days >= 1) patch(task, { duration_days });
     } else {
-      change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(nextWorkingDay(calendar, start, step)) }));
+      patch(task, { start_date: formatDay(nextWorkingDay(calendar, start, step)) });
     }
   }
 
@@ -136,6 +210,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
           error={error}
           reportCount={counts[openTask.id] ?? 0}
           change={change}
+          patch={patch}
           onLinks={() => setDialog('links')}
           onReports={() => setDialog('reports')}
           onClose={() => setOpen(null)}
@@ -168,10 +243,30 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
       <div className="tk-row tk-row--between">
         <div className="tk-row">
           {addButtons}
+          {canEdit && <UndoControls history={history} busy={busy} onUndo={undo} onRedo={redo} />}
           <ZoomControls zoom={zoom} onZoom={setZoom} onToday={scroll.toToday} />
         </div>
         {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
       </div>
+      <div className="tk-row">
+        <span className="tk-caption">{t.plan.colorBy}</span>
+        <div className="tk-seg" role="group" aria-label={t.plan.colorBy}>
+          {COLOR_MODES.map((mode) => (
+            <button key={mode} aria-pressed={colorMode === mode} onClick={() => setColorMode(mode)}>
+              {t.plan.colorModes[mode]}
+            </button>
+          ))}
+        </div>
+        <label className="tk-check" title={t.plan.arrowsHint}>
+          <input type="checkbox" checked={arrows === 'on'} onChange={(event) => setArrows(event.target.checked ? 'on' : 'off')} />
+          {t.plan.arrows}
+        </label>
+        <label className="tk-check" title={t.plan.loadHint}>
+          <input type="checkbox" checked={load === 'on'} onChange={(event) => setLoad(event.target.checked ? 'on' : 'off')} />
+          {t.plan.load}
+        </label>
+      </div>
+      {colorMode === 'variance' && !baseline && <p className="tk-muted" style={{ margin: 0 }}>{t.plan.noBaseline}</p>}
       <ErrorMessage>{open ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <DeadlineBanner schedule={data} />
@@ -182,128 +277,244 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
             <div className="tk-plan__head" style={{ height: HEAD }}>
               <span className="tk-overline">{t.plan.area}</span>
             </div>
-            {rows.map((row) => (
-              <div key={row.id ?? 'none'} className={'tk-plan__row' + (row.group ? ' tk-plan__row--group' : '')} style={{ height: row.lanes * LANE + 2 * PAD, gridTemplateColumns: 'minmax(0, 1fr) auto', paddingLeft: `calc(var(--space-3) + ${row.depth} * var(--space-4))` }}>
-                <div className="tk-plan__area">
-                  {row.group ? (
+            {rows.map((row) => {
+              const place = layout.get(row.id ?? 'none');
+              const group = row.group;
+              return (
+                <div
+                  key={row.id ?? 'none'}
+                  className={'tk-plan__row' + (group ? ' tk-plan__row--group' : '') + (place?.bar ? ' tk-plan__row--head' : '')}
+                  style={{ height: place?.height, gridTemplateColumns: 'auto minmax(0, 1fr) auto', gap: 'var(--space-1)', paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--space-3))` }}
+                >
+                  {group ? (
                     <button
-                      className="tk-btn tk-btn--ghost"
-                      style={{ justifyContent: 'flex-start', padding: '0 var(--space-1)', minWidth: 0, maxWidth: '100%' }}
-                      title={t.plan.edit(row.group.name)}
-                      aria-label={t.plan.edit(row.group.name)}
-                      onClick={() => row.group && show(row.group.id)}
+                      className="tk-btn tk-btn--icon tk-btn--ghost"
+                      aria-label={`${row.collapsed ? t.schedule.expand : t.schedule.collapse}: ${group.name}`}
+                      aria-expanded={!row.collapsed}
+                      // A filter opens every area, so there is nothing to close.
+                      disabled={visible !== null}
+                      onClick={() => setCollapsed((old) => (old.has(group.id) ? new Set([...old].filter((id) => id !== group.id)) : new Set([...old, group.id])))}
                     >
-                      <strong>{row.group.name}</strong>
+                      <Icon name={row.collapsed ? 'right' : 'down'} />
                     </button>
                   ) : (
-                    <strong className="tk-muted" style={{ padding: '0 var(--space-1)' }}>
-                      {t.plan.noArea}
-                    </strong>
+                    <span />
                   )}
-                  <span className="tk-caption" style={{ padding: '0 var(--space-1)' }}>
-                    {t.plan.count(row.items.length)}
-                    {row.group && row.items.length > 0 ? ` · ${progress[row.group.id] ?? 0} %` : ''}
-                  </span>
+                  <div className="tk-plan__area">
+                    {group ? (
+                      <button
+                        className="tk-btn tk-btn--ghost"
+                        style={{ justifyContent: 'flex-start', padding: '0 var(--space-1)', minWidth: 0, maxWidth: '100%', height: 24, minHeight: 0 }}
+                        title={t.plan.edit(group.name)}
+                        aria-label={t.plan.edit(group.name)}
+                        onClick={() => show(group.id)}
+                      >
+                        <strong>{group.name}</strong>
+                      </button>
+                    ) : (
+                      <strong className="tk-muted" style={{ padding: '0 var(--space-1)' }}>
+                        {t.plan.noArea}
+                      </strong>
+                    )}
+                    <span className="tk-caption" style={{ padding: '0 var(--space-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {place?.bar && row.span ? t.plan.span(formatDate(formatDay(row.span.start)), formatDate(formatDay(row.span.finish))) : t.plan.count(row.items.length)}
+                      {group && row.span ? ` · ${progress[group.id] ?? 0} %` : ''}
+                    </span>
+                  </div>
+                  {canEdit && (
+                    <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={busy} aria-label={t.plan.addIn(group?.name ?? t.plan.noArea)} title={t.plan.addIn(group?.name ?? t.plan.noArea)} onClick={() => add('task', row.id)}>
+                      <Icon name="plus" />
+                    </button>
+                  )}
                 </div>
-                {canEdit && (
-                  <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={busy} aria-label={t.plan.addIn(row.group?.name ?? t.plan.noArea)} title={t.plan.addIn(row.group?.name ?? t.plan.noArea)} onClick={() => add('task', row.id)}>
-                    <Icon name="plus" />
-                  </button>
-                )}
+              );
+            })}
+            {weekly && (
+              <div className="tk-plan__load tk-plan__load--side" style={{ height: LOAD }}>
+                <strong>{t.plan.loadTitle}</strong>
+                <span className="tk-caption" data-testid="load-peak">
+                  {t.plan.loadPeak(weekly.peak)}
+                </span>
               </div>
-            ))}
+            )}
           </div>
           <div className="tk-plan__main" style={{ width }} {...scroll.panHandlers}>
             <TimeScale timeline={timeline} zoom={zoom} />
             <div ref={area} style={{ position: 'relative' }}>
               <Backdrop calendar={calendar} timeline={timeline} />
-              {rows.map((row) => (
-                <div
-                  key={row.id ?? 'none'}
-                  className="tk-plan__lane"
-                  data-area={row.id ?? 'none'}
-                  style={{ height: row.lanes * LANE + 2 * PAD }}
-                  onDoubleClick={(event) => {
-                    const day = scroll.dayAt(event.clientX);
-                    if (canEdit && !busy && event.target === event.currentTarget && day !== null) add('task', row.id, day);
-                  }}
-                >
-                  {row.items.map((item) => {
-                    const { task } = item;
-                    const dates = computed.tasks[task.id];
-                    const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
-                    const color = trade ? `var(--trade-${trade.color})` : 'var(--ink-muted)';
-                    const top = PAD + item.lane * LANE;
-                    const count = counts[task.id] ?? 0;
-                    const movable = canEdit;
-                    const common = {
-                      'data-task': task.id,
-                      tabIndex: 0,
-                      role: 'button' as const,
-                      onKeyDown: (event: KeyboardEvent<HTMLElement>) => keyDown(event, task),
-                      onPointerDown: (event: React.PointerEvent<HTMLElement>) => dragging.begin(event, task, 'move'),
-                      ...dragging.handlers(task),
-                      // A press that moved was a drag; only a plain click opens the entry.
-                      onClick: () => dragging.wasClick() && show(task.id),
-                    };
-                    const flag = count > 0 && (
-                      <i className={'tk-bar__flag' + (disrupted.has(task.id) ? ' tk-bar__flag--warn' : '')} title={disrupted.has(task.id) ? t.plan.disrupted : t.plan.reportsRead(count)}>
-                        {disrupted.has(task.id) ? '!' : count}
-                      </i>
-                    );
-                    if (task.kind === 'milestone') {
-                      const overrun = dates?.deadline_overrun_days ?? 0;
-                      const center = xOf(timeline, item.start) + dayWidth / 2 + dragging.shift(task.id, 'end');
-                      const label = t.gantt.milestoneLabel(task.name, formatDate(dates?.early_start ?? '')) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '');
+              {(arrows === 'on' || source) && (
+                <svg className="tk-gantt__links" width={width} height={total} aria-hidden="true" data-testid="area-links">
+                  {arrows === 'on' &&
+                    dependencies.map((dependency) => {
+                      const from = anchors.get(dependency.predecessor_id);
+                      const to = anchors.get(dependency.successor_id);
+                      if (!from || !to) return null;
+                      // Cards that follow each other directly on one line need no arrow.
+                      if (dependency.type === 'FS' && from.y === to.y && to.x1 >= from.x2 && to.x1 - from.x2 < 20) return null;
+                      const critical = computed.tasks[dependency.predecessor_id]?.critical && computed.tasks[dependency.successor_id]?.critical;
+                      const { path, head } = linkPathAt(dependency.type, from, to, LANE / 2);
                       return (
-                        <div key={task.id}>
-                          <div
-                            {...common}
-                            className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '')}
-                            style={{ left: center, top: top + 6, cursor: movable ? 'grab' : 'pointer', touchAction: 'none', background: trade ? color : undefined }}
-                            aria-label={label}
-                            title={label}
-                          />
-                          <span className="tk-ms__label" style={{ left: center + 16, top: top + 7, pointerEvents: 'none' }}>
-                            {task.name}
-                            {overrun > 0 && <span style={{ color: 'var(--danger)' }}> · {t.deadline.late(overrun)}</span>}
-                          </span>
+                        <g key={dependency.id}>
+                          <path d={path} className={critical ? 'crit' : undefined} />
+                          <polygon points={head} className={'head' + (critical ? ' crit' : '')} />
+                        </g>
+                      );
+                    })}
+                  {source && dragging.drag && <path d={`M${source.x2} ${source.y}L${dragging.drag.x} ${dragging.drag.y}`} strokeDasharray="4 3" />}
+                </svg>
+              )}
+              {rows.map((row) => {
+                const place = layout.get(row.id ?? 'none');
+                const cards = place?.cards ?? PAD;
+                return (
+                  <div
+                    key={row.id ?? 'none'}
+                    className={'tk-plan__lane' + (place?.bar ? ' tk-plan__lane--group' : '')}
+                    data-area={row.id ?? 'none'}
+                    style={{ height: place?.height }}
+                    onDoubleClick={(event) => {
+                      const day = scroll.dayAt(event.clientX);
+                      if (canEdit && !busy && !row.collapsed && event.target === event.currentTarget && day !== null) add('task', row.id, day);
+                    }}
+                  >
+                    {place?.bar && row.span && (
+                      <div className="tk-plan__sum" data-sum={row.id} style={{ left: xOf(timeline, row.span.start), width: xOf(timeline, row.span.finish + 1) - xOf(timeline, row.span.start), top: PAD + 2 }} />
+                    )}
+                    {row.items.map((item) => {
+                      const { task } = item;
+                      const dates = computed.tasks[task.id];
+                      const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
+                      const top = cards + item.lane * LANE;
+                      const count = counts[task.id] ?? 0;
+                      const isTarget = dragging.drag?.mode === 'link' && dragging.drag.target === task.id;
+                      const common = {
+                        'data-task': task.id,
+                        tabIndex: 0,
+                        role: 'button' as const,
+                        onKeyDown: (event: KeyboardEvent<HTMLElement>) => keyDown(event, task),
+                        onPointerDown: (event: React.PointerEvent<HTMLElement>) => dragging.begin(event, task, 'move'),
+                        ...dragging.handlers(task),
+                        // A press that moved was a drag; only a plain click opens the entry.
+                        onClick: () => dragging.wasClick() && show(task.id),
+                      };
+                      const flag = count > 0 && (
+                        <i className={'tk-bar__flag' + (disrupted.has(task.id) ? ' tk-bar__flag--warn' : '')} title={disrupted.has(task.id) ? t.plan.disrupted : t.plan.reportsRead(count)}>
+                          {disrupted.has(task.id) ? '!' : count}
+                        </i>
+                      );
+                      if (task.kind === 'milestone') {
+                        const overrun = dates?.deadline_overrun_days ?? 0;
+                        const center = xOf(timeline, item.start) + dayWidth / 2 + dragging.shift(task.id, 'end');
+                        const date = formatDate(dates?.early_start ?? '');
+                        const label = t.gantt.milestoneLabel(task.name, date) + (task.is_contractual ? ` · ${t.plan.fixed}` : '') + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '');
+                        return (
+                          <div key={task.id}>
+                            <div
+                              {...common}
+                              className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isTarget ? ' tk-bar--target' : '')}
+                              style={{ left: center, top: top + 6, cursor: canEdit ? 'grab' : 'pointer', touchAction: 'none', background: trade ? `var(--trade-${trade.color})` : undefined }}
+                              aria-label={label}
+                              title={label}
+                            />
+                            <span className="tk-ms__label" style={{ left: center + 16, top: top + 7, pointerEvents: 'none' }}>
+                              {task.is_contractual && <Icon name="lock" />}
+                              {date.slice(0, 6)} {task.name}
+                              {overrun > 0 && <span style={{ color: 'var(--danger)' }}> · {t.deadline.late(overrun)}</span>}
+                            </span>
+                          </div>
+                        );
+                      }
+                      const box = anchors.get(task.id);
+                      const left = box?.x1 ?? 0;
+                      const done = progress[task.id] ?? 0;
+                      const { color, plain } = paint(task, item.start, item.finish);
+                      const label = t.gantt.barLabel(task.name, formatDate(dates?.early_start ?? ''), formatDate(dates?.early_finish ?? ''));
+                      const detail = task.is_waiting ? t.plan.legendWaiting : colorMode === 'status' ? t.plan.statuses[cardStatus(done, item.start, item.finish, today)] : trade?.name;
+                      return (
+                        <div
+                          key={task.id}
+                          {...common}
+                          className={'tk-bar tk-bar--card tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (plain ? ' tk-bar--status' : '') + (dates?.critical ? ' tk-bar--critical' : '') + (isTarget ? ' tk-bar--target' : '')}
+                          style={{ left, width: (box?.x2 ?? left) - left, top, ['--c' as string]: color, cursor: canEdit ? 'grab' : 'pointer', touchAction: 'none' }}
+                          aria-label={label}
+                          title={label + (detail ? ` · ${detail}` : '') + ` · ${done} %`}
+                        >
+                          {done > 0 && <i className="tk-bar__fill" style={{ width: `${done}%`, borderRadius: 'inherit', pointerEvents: 'none' }} />}
+                          <span className="tk-bar__text">{task.name}</span>
+                          {flag}
+                          {/* The handles capture the pointer; move and release bubble to the card's handlers. */}
+                          {canEdit && (
+                            <>
+                              <span className="tk-bar__grip" data-handle="resize" onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
+                              <span className="tk-bar__link" data-handle="link" title={t.gantt.linkFrom(task.name)} onPointerDown={(event) => dragging.begin(event, task, 'link')} />
+                            </>
+                          )}
                         </div>
                       );
-                    }
-                    const left = xOf(timeline, item.start) + dragging.shift(task.id, 'start');
-                    const right = xOf(timeline, item.finish + 1) + dragging.shift(task.id, 'end');
-                    const done = progress[task.id] ?? 0;
-                    const label = t.gantt.barLabel(task.name, formatDate(dates?.early_start ?? ''), formatDate(dates?.early_finish ?? ''));
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+            {weekly && (
+              <div className="tk-plan__load" style={{ height: LOAD }} data-testid="load">
+                <svg width={width} height={LOAD} role="img" aria-label={`${t.plan.loadTitle}, ${t.plan.loadPeak(weekly.peak)}`}>
+                  {weekly.counts.map((count, week) => {
+                    const x = week * 7 * dayWidth;
+                    const bar = weekly.peak === 0 ? 0 : Math.round((count / weekly.peak) * (LOAD - 30));
                     return (
-                      <div
-                        key={task.id}
-                        {...common}
-                        className={'tk-bar tk-bar--card tk-bar--over' + (dates?.critical ? ' tk-bar--critical' : '')}
-                        style={{ left, width: Math.max(right - left, dayWidth), top, ['--c' as string]: color, cursor: movable ? 'grab' : 'pointer', touchAction: 'none' }}
-                        aria-label={label}
-                        title={label + (trade ? ` · ${trade.name}` : '') + ` · ${done} %`}
-                      >
-                        {done > 0 && <i className="tk-bar__fill" style={{ width: `${done}%`, borderRadius: 'inherit', pointerEvents: 'none' }} />}
-                        <span className="tk-bar__text">{task.name}</span>
-                        {flag}
-                        {canEdit && <span className="tk-bar__grip" data-handle="resize" onPointerDown={(event) => dragging.begin(event, task, 'resize')} />}
-                      </div>
+                      <g key={week}>
+                        <title>{t.plan.loadWeek(isoWeek(timeline.firstDay + week * 7), count)}</title>
+                        <rect x={x + 1} y={LOAD - bar} width={Math.max(1, 7 * dayWidth - 2)} height={bar} className={count === weekly.peak && count > 0 ? 'peak' : undefined} />
+                        {count > 0 && 7 * dayWidth >= 24 && (
+                          <text x={x + (7 * dayWidth) / 2} y={LOAD - bar - 6} textAnchor="middle">
+                            {count}
+                          </text>
+                        )}
+                      </g>
                     );
                   })}
-                </div>
-              ))}
-            </div>
+                </svg>
+              </div>
+            )}
           </div>
         </div>
       </div>
       <div className="tk-legend">
-        {usedTrades.map((trade) => (
-          <span key={trade.id}>
-            <i style={{ ['--c' as string]: `var(--trade-${trade.color})` }} />
-            {trade.name}
+        {colorMode === 'trade' &&
+          usedTrades.map((trade) => (
+            <span key={trade.id}>
+              <i style={{ ['--c' as string]: `var(--trade-${trade.color})` }} />
+              {trade.name}
+            </span>
+          ))}
+        {colorMode === 'status' &&
+          (['done', 'running', 'late', 'open'] as const).map((status) => (
+            <span key={status}>
+              <i style={{ ['--c' as string]: STATUS_COLOR[status] }} />
+              {t.plan.statuses[status]}
+            </span>
+          ))}
+        {colorMode === 'variance' &&
+          (
+            [
+              ['later', 'var(--danger)'],
+              ['onPlan', 'var(--ok)'],
+              ['earlier', 'var(--info)'],
+              ['none', 'var(--ink-muted)'],
+            ] as const
+          ).map(([key, color]) => (
+            <span key={key}>
+              <i style={{ ['--c' as string]: color }} />
+              {t.plan.variances[key]}
+            </span>
+          ))}
+        {tasks.some((task) => task.is_waiting) && (
+          <span>
+            <i className="tk-bar--wait" style={{ ['--c' as string]: 'var(--ink-muted)' }} />
+            {t.plan.legendWaiting}
           </span>
-        ))}
+        )}
         <span>
           <i style={{ ['--c' as string]: 'var(--critical)' }} />
           {t.gantt.legendCritical}

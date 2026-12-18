@@ -1,13 +1,13 @@
 import { formatDay, parseDay } from '@takto/scheduling';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { api, type Task, type TaskKind } from '../api';
+import type { Task, TaskKind } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { linkPath, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, UndoControls, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { BaselineBar, DeadlineBanner, mayReport } from './ScheduleTools';
 
@@ -28,7 +28,7 @@ const LETTER = 6.4;
  * date, duration or link and then reloads.
  */
 export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, userId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void; userId: string }) {
-  const { schedule, trades, error, setError, busy, change } = usePlan(scheduleId, baselineId);
+  const { schedule, trades, error, setError, busy, change, patch, link, history, undo, redo } = usePlan(scheduleId, baselineId);
   const reports = useReports(scheduleId).data ?? [];
   const [zoom, setZoom] = useState<Zoom>('day');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -61,12 +61,12 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       const finish = parseDay(dates?.early_finish ?? '');
       if (!data) return;
       if (mode === 'link') {
-        if (target) change(() => api('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id: task.id, successor_id: target }));
+        if (target) link(task.id, target);
       } else if (start !== null && finish !== null) {
-        if (mode === 'move') change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(start + days) }));
+        if (mode === 'move') patch(task, { start_date: formatDay(start + days) });
         else {
           const duration_days = workingDaysBetween(data.calendar, start, finish + days);
-          if (duration_days !== task.duration_days) change(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
+          if (duration_days !== task.duration_days) patch(task, { duration_days });
         }
       }
     },
@@ -105,7 +105,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
     });
   }
 
-  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'duration_days'>>) => change(() => api('PATCH', `/tasks/${task.id}`, changes));
+  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'duration_days'>>) => patch(task, changes);
 
   /** Where a row's bar sits, including what is being dragged right now. */
   function boxOf(task: Task): Box | null {
@@ -145,7 +145,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       const duration_days = (task.duration_days ?? 1) + step;
       if (task.kind === 'task' && duration_days >= 1) update(task, { duration_days });
     } else {
-      change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(nextWorkingDay(calendar, start, step)) }));
+      patch(task, { start_date: formatDay(nextWorkingDay(calendar, start, step)) });
     }
   }
 
@@ -186,6 +186,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
           error={error}
           reportCount={counts[openTask.id] ?? 0}
           change={change}
+          patch={patch}
           onLinks={() => setDialog('links')}
           onReports={() => setDialog('reports')}
           onClose={() => setOpen(null)}
@@ -219,6 +220,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       <div className="tk-row tk-row--between">
         <div className="tk-row">
           {addButtons}
+          {canEdit && <UndoControls history={history} busy={busy} onUndo={undo} onRedo={redo} />}
           <ZoomControls zoom={zoom} onZoom={setZoom} onToday={scroll.toToday} />
         </div>
         <span className="tk-row">
@@ -394,7 +396,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                   <div
                     key={task.id}
                     {...common}
-                    className={'tk-bar tk-bar--over' + (dates.critical ? ' tk-bar--critical' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
+                    className={'tk-bar tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (dates.critical ? ' tk-bar--critical' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
                     style={{ left: box.x1, width: barWidth, top: top + 9, ['--c' as string]: color, cursor: editable ? 'grab' : undefined, touchAction: 'none' }}
                     aria-label={label}
                     title={label + (trade ? ` · ${trade.name}` : '') + ` · ${done} %`}

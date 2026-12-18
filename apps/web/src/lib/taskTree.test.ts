@@ -3,7 +3,7 @@ import type { Task } from '../api';
 import { buildRows, filterTasks, isFiltering, moveTargets, NO_FILTER } from './taskTree';
 
 function task(id: string, parent_id: string | null, position: number, kind: Task['kind'] = 'task'): Task {
-  return { id, parent_id, kind, name: id, position, start_date: null, duration_days: null, is_contractual: false, trade_id: null, progress_percent: 0 };
+  return { id, parent_id, kind, name: id, position, start_date: null, duration_days: null, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0 };
 }
 
 const tasks = [

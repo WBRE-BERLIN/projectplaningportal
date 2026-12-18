@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { api, ApiError, setBaseVersion, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type RefObject } from 'react';
+import { api, ApiError, setBaseVersion, type Dependency, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { isoWeek, offRanges, xOf, type Timeline } from '../lib/gantt';
+import { historyOf, type History } from '../lib/undo';
 import { mayReport } from './ScheduleTools';
 
 /** What the area plan and the Gantt chart share: loading and changing a schedule, the time axis, dragging, the entry dialog. */
@@ -24,7 +25,36 @@ export function todayDay(): number {
   return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
 }
 
-/** Loads a schedule and runs changes on it. Dates come from the engine on the server, so every change reloads. */
+/** What a member can change on an entry besides its progress. */
+export type TaskChanges = Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'is_waiting' | 'trade_id'>>;
+
+/** A choice that stays in this browser, such as whether the arrows are shown. */
+export function useStored<T extends string>(key: string, initial: T, allowed: readonly T[]): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const stored = window.localStorage.getItem(key) as T | null;
+      return stored !== null && allowed.includes(stored) ? stored : initial;
+    } catch {
+      return initial;
+    }
+  });
+  return [
+    value,
+    (next: T) => {
+      setValue(next);
+      try {
+        window.localStorage.setItem(key, next);
+      } catch {
+        // Private mode: the choice then holds until the page is left.
+      }
+    },
+  ];
+}
+
+/**
+ * Loads a schedule and runs changes on it. Dates come from the engine on the server, so every
+ * change reloads. `patch` and `link` are remembered and can be taken back (see History).
+ */
 export function usePlan(scheduleId: string, baselineId: string | null = null) {
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
@@ -52,7 +82,39 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
       void reload();
     },
   });
-  return { schedule, trades, error, setError, busy: run.isPending, change: (action: () => Promise<unknown>) => run.mutate(action) };
+  const history = historyOf(scheduleId);
+  const patch = (task: Task, changes: TaskChanges) =>
+    run.mutate(async () => {
+      const before = Object.fromEntries(Object.keys(changes).map((field) => [field, task[field as keyof Task]])) as TaskChanges;
+      // A waiting time drops its trade; going back has to name it again.
+      if ('is_waiting' in changes) before.trade_id = task.trade_id;
+      await api('PATCH', `/tasks/${task.id}`, changes);
+      history.record({ undo: () => api('PATCH', `/tasks/${task.id}`, before), redo: () => api('PATCH', `/tasks/${task.id}`, changes) });
+    });
+  const link = (predecessor_id: string, successor_id: string) =>
+    run.mutate(async () => {
+      const create = async () => (await api<{ dependency: Dependency }>('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id, successor_id })).dependency.id;
+      let id = await create();
+      history.record({
+        undo: () => api('DELETE', `/dependencies/${id}`),
+        redo: async () => {
+          id = await create();
+        },
+      });
+    });
+  return {
+    schedule,
+    trades,
+    error,
+    setError,
+    busy: run.isPending,
+    change: (action: () => Promise<unknown>) => run.mutate(action),
+    patch,
+    link,
+    history,
+    undo: () => run.mutate(() => history.undo()),
+    redo: () => run.mutate(() => history.redo()),
+  };
 }
 
 /** Creates an entry; resolves with its id. */
@@ -124,6 +186,40 @@ export function ZoomControls({ zoom, onZoom, onToday }: { zoom: Zoom; onZoom: (z
       <button className="tk-btn" title={t.plan.todayHint} onClick={onToday}>
         <Icon name="calendar" />
         {t.plan.today}
+      </button>
+    </div>
+  );
+}
+
+/** Takes the member's own last change back or makes it again; also Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z). */
+export function UndoControls({ history, busy, onUndo, onRedo }: { history: History; busy: boolean; onUndo: () => void; onRedo: () => void }) {
+  const { canUndo, canRedo } = useSyncExternalStore(history.subscribe, history.snapshot);
+  const latest = useRef({ canUndo, canRedo, busy, onUndo, onRedo });
+  latest.current = { canUndo, canRedo, busy, onUndo, onRedo };
+
+  useEffect(() => {
+    const key = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      // In a field the browser's own undo of the typed text comes first.
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      const letter = event.key.toLowerCase();
+      const now = latest.current;
+      if (letter === 'z' && !event.shiftKey && now.canUndo && !now.busy) now.onUndo();
+      else if ((letter === 'y' || (letter === 'z' && event.shiftKey)) && now.canRedo && !now.busy) now.onRedo();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
+  return (
+    <div className="tk-row" style={{ gap: 'var(--space-1)' }}>
+      <button className="tk-btn tk-btn--icon" disabled={!canUndo || busy} aria-label={t.plan.undo} title={t.plan.undoHint} onClick={onUndo}>
+        <Icon name="undo" />
+      </button>
+      <button className="tk-btn tk-btn--icon" disabled={!canRedo || busy} aria-label={t.plan.redo} title={t.plan.redoHint} onClick={onRedo}>
+        <Icon name="redo" />
       </button>
     </div>
   );
@@ -296,6 +392,7 @@ export function TaskDialog({
   error,
   reportCount,
   change,
+  patch,
   onLinks,
   onReports,
   onClose,
@@ -308,6 +405,7 @@ export function TaskDialog({
   error: string | null;
   reportCount: number;
   change: (action: () => Promise<unknown>) => void;
+  patch: (task: Task, changes: TaskChanges) => void;
   onLinks: () => void;
   onReports: () => void;
   onClose: () => void;
@@ -315,7 +413,7 @@ export function TaskDialog({
   const dates = data.computed.tasks[task.id];
   const isGroup = task.kind === 'group';
   const reports = mayReport(data, task);
-  const update = (changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'trade_id'>>) => change(() => api('PATCH', `/tasks/${task.id}`, changes));
+  const update = (changes: TaskChanges) => patch(task, changes);
   const progress = (progress_percent: number) => change(() => api('PATCH', `/tasks/${task.id}/progress`, { progress_percent }));
   const below = data.tasks.filter((other) => other.parent_id === task.id).length;
   const predecessors = data.dependencies.filter((dependency) => dependency.successor_id === task.id).length;
@@ -392,9 +490,25 @@ export function TaskDialog({
                   {t.schedule.contractual}
                 </label>
               )}
+              {task.kind === 'task' && (canEdit || task.is_waiting) && (
+                <label className="tk-check" title={t.plan.waitingHint}>
+                  <input
+                    type="checkbox"
+                    checked={task.is_waiting}
+                    disabled={busy || !canEdit}
+                    onChange={(event) => {
+                      const is_waiting = event.target.checked;
+                      update({ is_waiting });
+                    }}
+                  />
+                  {t.plan.waiting}
+                </label>
+              )}
               <label className="tk-field">
                 <span className="tk-label">{t.plan.trade}</span>
-                {canEdit ? (
+                {task.is_waiting ? (
+                  <span className="tk-muted">{t.plan.waitingNoTrade}</span>
+                ) : canEdit ? (
                   <select
                     className="tk-input"
                     value={task.trade_id ?? ''}

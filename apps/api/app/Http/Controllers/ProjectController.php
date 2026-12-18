@@ -108,7 +108,7 @@ class ProjectController extends Controller
                             continue;
                         }
                         $ids[$task->id] = Task::create([
-                            ...$task->only(['organization_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'trade_id']),
+                            ...$task->only(['organization_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id']),
                             'schedule_id' => $new->id,
                             'parent_id' => $task->parent_id === null ? null : $ids[$task->parent_id],
                         ])->id;
