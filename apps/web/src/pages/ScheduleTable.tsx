@@ -1,0 +1,337 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError, type ScheduleData, type Task, type TaskKind } from '../api';
+import { ErrorMessage, Icon } from '../components/ui';
+import { errorText, formatDate, t } from '../i18n/de';
+import { buildRows, moveTargets, type MoveTarget, type TaskRow } from '../lib/taskTree';
+
+/** Text field that saves on blur or Enter and restores the old value on Escape. */
+function CommitInput({
+  value,
+  onCommit,
+  selectOnMount,
+  ...rest
+}: {
+  value: string;
+  onCommit: (value: string) => void;
+  selectOnMount?: boolean;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (selectOnMount) ref.current?.select();
+  }, [selectOnMount]);
+
+  function commit() {
+    if (draft !== value && (rest.required ? draft.trim() !== '' : true) && (ref.current?.validity.valid ?? true)) onCommit(draft);
+    else setDraft(value);
+  }
+
+  return (
+    <input
+      {...rest}
+      ref={ref}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          setDraft(value);
+          // Blur after React has put the old value back, so nothing is saved.
+          const element = e.currentTarget;
+          setTimeout(() => element.blur());
+        }
+      }}
+    />
+  );
+}
+
+function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean }) {
+  if (kind === 'milestone') {
+    return (
+      <span title={contractual ? t.schedule.contractual : t.schedule.kinds.milestone} style={{ color: 'var(--accent)', display: 'inline-flex' }}>
+        <Icon name="diamond" />
+      </span>
+    );
+  }
+  return (
+    <span title={t.schedule.kinds[kind]} className="tk-muted" style={{ display: 'inline-flex' }}>
+      <Icon name={kind === 'group' ? 'folder' : 'gantt'} />
+    </span>
+  );
+}
+
+export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; canEdit: boolean }) {
+  const client = useQueryClient();
+  const key = ['schedule', scheduleId];
+  const schedule = useQuery({ queryKey: key, queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}`) });
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const patch = (change: (data: ScheduleData) => ScheduleData) => client.setQueryData<ScheduleData>(key, (data) => (data ? change(data) : data));
+  const run = useMutation({
+    mutationFn: (action: () => Promise<unknown>) => action(),
+    onMutate: () => setError(null),
+    onError: (e) => {
+      setError(errorText(e instanceof ApiError ? e.code : 'unknown'));
+      // The table may show something the server refused; load the real state.
+      void client.invalidateQueries({ queryKey: key });
+    },
+  });
+
+  if (schedule.isPending) return <p className="tk-muted">{t.common.loading}</p>;
+  if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
+
+  const tasks = schedule.data.tasks;
+  const rows = buildRows(tasks, collapsed);
+  const selectedTask = tasks.find((task) => task.id === selected) ?? null;
+  // New entries go into the selected group, or next to the selected entry, or to the top level.
+  const insertParent = selectedTask ? (selectedTask.kind === 'group' ? selectedTask.id : selectedTask.parent_id) : null;
+  const insertGroup = tasks.find((task) => task.id === insertParent) ?? null;
+
+  function add(kind: TaskKind) {
+    run.mutate(async () => {
+      const created = await api<{ task: Task; version: number }>('POST', `/schedules/${scheduleId}/tasks`, {
+        kind,
+        name: t.schedule.newNames[kind],
+        parent_id: insertParent,
+      });
+      patch((data) => ({ ...data, version: created.version, tasks: [...data.tasks, created.task] }));
+      if (insertParent) setCollapsed((old) => new Set([...old].filter((id) => id !== insertParent)));
+      setFresh(created.task.id);
+      if (kind === 'group') setSelected(created.task.id);
+    });
+  }
+
+  function update(task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual'>>) {
+    run.mutate(async () => {
+      const saved = await api<{ task: Task; version: number }>('PATCH', `/tasks/${task.id}`, changes);
+      patch((data) => ({ ...data, version: saved.version, tasks: data.tasks.map((x) => (x.id === task.id ? saved.task : x)) }));
+    });
+  }
+
+  function move(task: Task, target: MoveTarget) {
+    run.mutate(async () => {
+      const moved = await api<{ tasks: Task[]; version: number }>('POST', `/tasks/${task.id}/move`, target);
+      patch((data) => ({ ...data, version: moved.version, tasks: moved.tasks }));
+    });
+  }
+
+  function remove(row: TaskRow) {
+    if (row.descendants > 0 && !window.confirm(t.schedule.confirmRemoveGroup(row.task.name, row.descendants))) return;
+    run.mutate(async () => {
+      await api('DELETE', `/tasks/${row.task.id}`);
+      // Siblings were renumbered on the server.
+      await client.invalidateQueries({ queryKey: key });
+      if (selected === row.task.id) setSelected(null);
+    });
+  }
+
+  function toggle(id: string) {
+    setCollapsed((old) => {
+      const next = new Set(old);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  const addButtons = canEdit && (
+    <div className="tk-row">
+      <button className="tk-btn tk-btn--primary" onClick={() => add('task')}>
+        <Icon name="plus" />
+        {t.schedule.addTask}
+      </button>
+      <button className="tk-btn" onClick={() => add('group')}>
+        <Icon name="folder" />
+        {t.schedule.addGroup}
+      </button>
+      <button className="tk-btn" onClick={() => add('milestone')}>
+        <Icon name="diamond" />
+        {t.schedule.addMilestone}
+      </button>
+    </div>
+  );
+
+  if (tasks.length === 0) {
+    return (
+      <div className="tk-card">
+        <ErrorMessage>{error}</ErrorMessage>
+        <div className="tk-empty">
+          <h2 className="tk-h">{t.schedule.emptyTitle}</h2>
+          <p>{canEdit ? t.schedule.emptyText : t.schedule.emptyTextReader}</p>
+          {addButtons}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
+      <div className="tk-row tk-row--between">
+        {addButtons || <span />}
+        <span className="tk-caption">{insertGroup && canEdit ? t.schedule.insertHint(insertGroup.name) : t.schedule.count(tasks.length)}</span>
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+      <div className="tk-card tk-card--flush">
+        <table className="tk-table">
+          <thead>
+            <tr>
+              <th style={{ width: 1 }}>{t.schedule.colNumber}</th>
+              <th>{t.schedule.colName}</th>
+              <th style={{ width: 170 }}>{t.schedule.colStart}</th>
+              <th style={{ width: 120 }} title={t.schedule.workdaysLong}>
+                {t.schedule.colDuration}
+              </th>
+              {canEdit && <th style={{ width: 1 }} />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const { task } = row;
+              const targets = moveTargets(row, tasks);
+              const isGroup = task.kind === 'group';
+              const label = `${row.number} ${task.name}`;
+              return (
+                <tr key={task.id} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                  <td className="tk-mono tk-muted">{row.number}</td>
+                  <td>
+                    <span className="tk-row" style={{ flexWrap: 'nowrap', paddingLeft: `calc(${row.depth} * var(--space-5))` }}>
+                      {isGroup ? (
+                        <button
+                          className="tk-btn tk-btn--icon tk-btn--ghost"
+                          aria-label={`${collapsed.has(task.id) ? t.schedule.expand : t.schedule.collapse}: ${label}`}
+                          aria-expanded={!collapsed.has(task.id)}
+                          onClick={() => toggle(task.id)}
+                        >
+                          <Icon name={collapsed.has(task.id) ? 'right' : 'down'} />
+                        </button>
+                      ) : (
+                        <span style={{ width: 'var(--control-h)', flex: 'none', display: 'inline-flex', justifyContent: 'center' }}>
+                          <KindMark kind={task.kind} contractual={task.is_contractual} />
+                        </span>
+                      )}
+                      {canEdit ? (
+                        <CommitInput
+                          className="tk-input"
+                          style={{ fontWeight: isGroup ? 600 : undefined, minWidth: 220 }}
+                          aria-label={`${t.schedule.colName}: ${label}`}
+                          required
+                          maxLength={255}
+                          value={task.name}
+                          selectOnMount={fresh === task.id}
+                          autoFocus={fresh === task.id}
+                          onCommit={(name) => update(task, { name: name.trim() })}
+                        />
+                      ) : (
+                        <span style={{ fontWeight: isGroup ? 600 : undefined }}>{task.name}</span>
+                      )}
+                      {isGroup && collapsed.has(task.id) && <span className="tk-badge">{row.descendants}</span>}
+                    </span>
+                  </td>
+                  <td>
+                    {isGroup || task.start_date === null ? (
+                      <span className="tk-muted">–</span>
+                    ) : canEdit ? (
+                      <CommitInput
+                        className="tk-input"
+                        type="date"
+                        required
+                        aria-label={`${t.schedule.colStart}: ${label}`}
+                        value={task.start_date}
+                        onCommit={(start_date) => update(task, { start_date })}
+                      />
+                    ) : (
+                      formatDate(task.start_date)
+                    )}
+                  </td>
+                  <td>
+                    {task.kind === 'task' ? (
+                      canEdit ? (
+                        <span className="tk-row" style={{ flexWrap: 'nowrap' }}>
+                          <CommitInput
+                            className="tk-input tk-mono"
+                            style={{ width: 72, textAlign: 'right' }}
+                            type="number"
+                            min={1}
+                            max={5000}
+                            step={1}
+                            required
+                            aria-label={`${t.schedule.colDuration} (${t.schedule.workdaysLong}): ${label}`}
+                            value={String(task.duration_days ?? 1)}
+                            onCommit={(days) => update(task, { duration_days: Number(days) })}
+                          />
+                          <span className="tk-caption">{t.schedule.workdays}</span>
+                        </span>
+                      ) : (
+                        <span className="tk-mono">
+                          {task.duration_days} {t.schedule.workdays}
+                        </span>
+                      )
+                    ) : task.kind === 'milestone' ? (
+                      canEdit ? (
+                        <label className="tk-check">
+                          <input type="checkbox" checked={task.is_contractual} onChange={(e) => update(task, { is_contractual: e.target.checked })} />
+                          {t.schedule.contractual}
+                        </label>
+                      ) : task.is_contractual ? (
+                        <span className="tk-badge tk-badge--outline">{t.schedule.contractual}</span>
+                      ) : (
+                        <span className="tk-muted">–</span>
+                      )
+                    ) : (
+                      <span className="tk-muted">–</span>
+                    )}
+                  </td>
+                  {canEdit && (
+                    <td>
+                      <span className="tk-row" style={{ flexWrap: 'nowrap', gap: 0 }}>
+                        {(
+                          [
+                            ['up', 'up', t.schedule.moveUp],
+                            ['down', 'down', t.schedule.moveDown],
+                            ['outdent', 'outdent', t.schedule.outdent],
+                            ['indent', 'indent', t.schedule.indent],
+                          ] as const
+                        ).map(([direction, icon, text]) => {
+                          const target = targets[direction];
+                          return (
+                            <button
+                              key={direction}
+                              className="tk-btn tk-btn--icon tk-btn--ghost"
+                              aria-label={`${text}: ${label}`}
+                              title={text}
+                              disabled={target === null || run.isPending}
+                              onClick={() => target && move(task, target)}
+                            >
+                              <Icon name={icon} />
+                            </button>
+                          );
+                        })}
+                        <button
+                          className="tk-btn tk-btn--icon tk-btn--ghost"
+                          aria-label={`${t.schedule.remove}: ${label}`}
+                          title={t.schedule.remove}
+                          disabled={run.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            remove(row);
+                          }}
+                        >
+                          <Icon name="trash" />
+                        </button>
+                      </span>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

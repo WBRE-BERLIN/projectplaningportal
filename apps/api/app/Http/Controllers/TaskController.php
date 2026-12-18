@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\TaskKind;
+use App\Http\Controllers\Concerns\ScopesToOrganization;
+use App\Models\Schedule;
+use App\Models\Task;
+use App\Support\ScheduleChanges;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class TaskController extends Controller
+{
+    use ScopesToOrganization;
+
+    public function __construct(private ScheduleChanges $changes) {}
+
+    public function store(Request $request, string $scheduleId): JsonResponse
+    {
+        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        $data = $request->validate([
+            'kind' => ['required', Rule::enum(TaskKind::class)],
+            'name' => ['required', 'string', 'max:255'],
+            'parent_id' => ['sometimes', 'nullable', 'uuid'],
+            ...$this->dateRules(),
+        ]);
+        $kind = TaskKind::from($data['kind']);
+
+        [$task, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data, $kind) {
+            $parentId = $this->groupId($schedule, $data['parent_id'] ?? null);
+            $task = Task::create([
+                'organization_id' => $schedule->organization_id,
+                'schedule_id' => $schedule->id,
+                'parent_id' => $parentId,
+                'kind' => $kind,
+                'name' => $data['name'],
+                'position' => $this->siblings($schedule, $parentId)->count(),
+                ...$this->dates($kind, $data, [
+                    'start_date' => $schedule->project->start_date,
+                    'duration_days' => 1,
+                    'is_contractual' => false,
+                ]),
+            ]);
+
+            return ['task.created', $task->toApi(), $task];
+        });
+
+        return response()->json(['task' => $task->toApi(), 'version' => $version], 201);
+    }
+
+    public function update(Request $request, string $id): JsonResponse
+    {
+        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], ...$this->dateRules()]);
+
+        [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
+            $task->fill(array_intersect_key($data, ['name' => true]));
+            $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual'])));
+            $changed = $task->getDirty();
+            $task->save();
+
+            return ['task.updated', ['id' => $task->id, 'changes' => $changed], $task];
+        });
+
+        return response()->json(['task' => $task->toApi(), 'version' => $version]);
+    }
+
+    /** Puts a task below another group (or the top level) at a position among its new siblings. */
+    public function move(Request $request, string $id): JsonResponse
+    {
+        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        $data = $request->validate([
+            'parent_id' => ['present', 'nullable', 'uuid'],
+            'position' => ['required', 'integer', 'min:0'],
+        ]);
+
+        [, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($task, $data) {
+            $parentId = $this->groupId($schedule, $data['parent_id']);
+            abort_if($parentId !== null && in_array($parentId, $this->withDescendants($schedule, $task->id), true), 422, 'invalid_parent');
+            $oldParentId = $task->parent_id;
+
+            $siblings = $this->siblings($schedule, $parentId)->reject(fn (Task $t) => $t->id === $task->id)->values();
+            $siblings->splice(min($data['position'], $siblings->count()), 0, [$task]);
+            $task->parent_id = $parentId;
+            $this->renumber($siblings);
+            if ($oldParentId !== $parentId) {
+                $this->renumber($this->siblings($schedule, $oldParentId));
+            }
+
+            return ['task.moved', ['id' => $task->id, 'parent_id' => $parentId, 'position' => $task->position], null];
+        });
+
+        return response()->json([
+            'tasks' => $schedule->tasks()->orderBy('position')->orderBy('id')->get()->map(fn (Task $t) => $t->toApi()),
+            'version' => $version,
+        ]);
+    }
+
+    /** Deletes a task; a group takes everything below it along. */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+
+        [$ids, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($task) {
+            $ids = $this->withDescendants($schedule, $task->id);
+            Task::query()->whereIn('id', $ids)->delete();
+            $this->renumber($this->siblings($schedule, $task->parent_id));
+
+            return ['task.deleted', ['ids' => $ids], $ids];
+        });
+
+        return response()->json(['deleted' => $ids, 'version' => $version]);
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function dateRules(): array
+    {
+        return [
+            'start_date' => ['sometimes', 'date_format:Y-m-d'],
+            'duration_days' => ['sometimes', 'integer', 'min:1', 'max:5000'],
+            'is_contractual' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * What a task of this kind stores: groups carry no dates of their own, milestones have no
+     * duration, and only milestones can be contractual.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $current
+     * @return array<string, mixed>
+     */
+    private function dates(TaskKind $kind, array $input, array $current): array
+    {
+        $value = fn (string $key) => $input[$key] ?? $current[$key];
+
+        return match ($kind) {
+            TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false],
+            TaskKind::Milestone => ['start_date' => $value('start_date'), 'duration_days' => 0, 'is_contractual' => (bool) $value('is_contractual')],
+            TaskKind::Task => ['start_date' => $value('start_date'), 'duration_days' => (int) $value('duration_days'), 'is_contractual' => false],
+        };
+    }
+
+    /** The id of an existing group of this schedule, or null for the top level. */
+    private function groupId(Schedule $schedule, ?string $parentId): ?string
+    {
+        if ($parentId === null) {
+            return null;
+        }
+        $isGroup = $schedule->tasks()->whereKey($parentId)->where('kind', TaskKind::Group)->exists();
+        abort_unless($isGroup, 422, 'invalid_parent');
+
+        return $parentId;
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, Task> */
+    private function siblings(Schedule $schedule, ?string $parentId)
+    {
+        return $schedule->tasks()->where('parent_id', $parentId)->orderBy('position')->orderBy('id')->get();
+    }
+
+    /** @param  iterable<int, Task>  $tasks */
+    private function renumber(iterable $tasks): void
+    {
+        $position = 0;
+        foreach ($tasks as $task) {
+            $task->position = $position++;
+            $task->save();
+        }
+    }
+
+    /** @return array<int, string> the task's id followed by the ids of everything below it */
+    private function withDescendants(Schedule $schedule, string $taskId): array
+    {
+        $children = $schedule->tasks()->get(['id', 'parent_id'])->groupBy('parent_id');
+        $ids = [];
+        $queue = [$taskId];
+        while ($queue !== []) {
+            $id = array_shift($queue);
+            $ids[] = $id;
+            foreach ($children->get($id, []) as $child) {
+                $queue[] = $child->id;
+            }
+        }
+
+        return $ids;
+    }
+}

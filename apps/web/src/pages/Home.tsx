@@ -1,12 +1,15 @@
 import type { Session } from '../api';
 import { Logo, MicrosoftButton } from '../components/ui';
 import { t } from '../i18n/de';
+import { Projects } from './Projects';
 
 export function Home({ session }: { session: Session }) {
   const hasOrganizations = session.organizations.length > 0;
   const blocked = hasOrganizations && session.current_organization_id === null;
-  const title = !hasOrganizations ? t.home.noOrgTitle : blocked ? t.home.microsoftTitle : t.home.noProjectsTitle;
-  const text = !hasOrganizations ? t.home.noOrgText : blocked ? t.home.microsoftText : t.home.noProjectsText;
+  if (hasOrganizations && !blocked) return <Projects session={session} />;
+
+  const title = !hasOrganizations ? t.home.noOrgTitle : t.home.microsoftTitle;
+  const text = !hasOrganizations ? t.home.noOrgText : t.home.microsoftText;
 
   return (
     <div className="tk-card">

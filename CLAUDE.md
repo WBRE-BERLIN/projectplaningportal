@@ -162,6 +162,7 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 - Kleine, fokussierte Pull Requests; jede neue Funktion mit Tests.
 - Architekturentscheidungen als kurze ADR in `docs/adr/` festhalten.
 - Keine Geheimnisse im Repo; `.env.example` pflegen.
+- Releases haben eine Versionsnummer und einen Codenamen (Hertha-BSC-Legenden und -Spieler, nicht Reese). Liste, Reihenfolge und Verlauf stehen in `docs/releases.md`; Version und Codename in `apps/web/src/release.ts` und im PR-Titel.
 
 ## Tests
 

@@ -77,3 +77,36 @@ export interface PendingInvitation {
   is_external: boolean;
   expires_at: string;
 }
+
+export type TaskKind = 'task' | 'group' | 'milestone';
+
+export interface Project {
+  id: string;
+  name: string;
+  number: string | null;
+  /** `YYYY-MM-DD` */
+  start_date: string;
+  schedules: { id: string; name: string }[];
+}
+
+export interface Task {
+  id: string;
+  parent_id: string | null;
+  kind: TaskKind;
+  name: string;
+  /** Order among the siblings below the same parent. */
+  position: number;
+  /** `YYYY-MM-DD`; groups have none. */
+  start_date: string | null;
+  /** Working days; 0 for milestones, null for groups. */
+  duration_days: number | null;
+  is_contractual: boolean;
+}
+
+export interface ScheduleData {
+  id: string;
+  name: string;
+  version: number;
+  project: { id: string; name: string; number: string | null; start_date: string };
+  tasks: Task[];
+}

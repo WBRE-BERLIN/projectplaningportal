@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, type Session } from '../api';
 import { t } from '../i18n/de';
+import { release } from '../release';
 import { useSetSession } from '../session';
 import { Icon, initials, Logo } from './ui';
 
@@ -99,6 +100,9 @@ export function Shell({ session }: { session: Session }) {
           <span className="tk-avatar tk-avatar--brand">{initials(session.user.name)}</span>
           {session.user.name}
         </NavLink>
+        <span className="tk-caption" style={{ padding: 'var(--space-1) var(--space-2)' }}>
+          Takto {release.version} · {release.codename}
+        </span>
       </aside>
       <header className="tk-top">
         <div className="tk-crumbs">

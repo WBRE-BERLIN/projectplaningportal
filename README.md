@@ -55,5 +55,7 @@ Lokal werden E-Mails nicht versendet, sondern in `apps/api/storage/logs/laravel.
 ## Stand
 
 Vorhanden: Anmeldung (Microsoft und Passwort), Organisationen mit Wechsel, Rollen, Einladungen für Interne und Externe,
-Mitgliederverwaltung. Noch nicht vorhanden: Projekte und Terminpläne, die Netzplan-Engine, „Passwort vergessen“,
-Audit-Log. Das Deployment auf all-inkl ist eingerichtet, aber noch nicht gelaufen: [`docs/deployment.md`](docs/deployment.md).
+Mitgliederverwaltung. Projekte, Terminpläne und Vorgänge (Sammelvorgänge, Meilensteine)
+als bearbeitbare Liste mit Änderungsprotokoll. Noch nicht vorhanden: Abhängigkeiten, die Netzplan-Engine
+(Endtermine, Puffer, kritischer Pfad), Kalender, Gewerke, die Gantt-Ansicht, Freigabe von Projekten für Externe,
+„Passwort vergessen“. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).
