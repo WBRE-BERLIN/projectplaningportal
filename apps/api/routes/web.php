@@ -6,6 +6,7 @@ use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TaskController;
@@ -21,6 +22,8 @@ Route::get('/auth/microsoft/callback', [MicrosoftController::class, 'callback'])
 
 Route::prefix('api')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1');
+    Route::post('/password/forgot', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
+    Route::post('/password/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
     Route::get('/invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:30,1');
     Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
 
@@ -39,6 +42,8 @@ Route::prefix('api')->group(function () {
             Route::delete('/projects/{id}', [ProjectController::class, 'destroy']);
             Route::post('/projects/{projectId}/schedules', [ScheduleController::class, 'store']);
             Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
+            Route::get('/schedules/{id}/export.xlsx', [ScheduleController::class, 'exportXlsx']);
+            Route::get('/schedules/{id}/export.pdf', [ScheduleController::class, 'exportPdf']);
             Route::patch('/schedules/{id}', [ScheduleController::class, 'update']);
             Route::delete('/schedules/{id}', [ScheduleController::class, 'destroy']);
             Route::post('/schedules/{scheduleId}/tasks', [TaskController::class, 'store']);

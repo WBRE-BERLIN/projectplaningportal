@@ -64,7 +64,8 @@
         "lateFinish": "2027-03-05",
         "totalFloatDays": 0,
         "freeFloatDays": 0,
-        "critical": true
+        "critical": true,
+        "deadlineOverrunDays": null
       },
       {
         "id": "B",
@@ -74,7 +75,8 @@
         "lateFinish": "2027-03-05",
         "totalFloatDays": 3,
         "freeFloatDays": 3,
-        "critical": false
+        "critical": false,
+        "deadlineOverrunDays": null
       },
       {
         "id": "C",
@@ -84,7 +86,8 @@
         "lateFinish": "2027-03-08",
         "totalFloatDays": 0,
         "freeFloatDays": 0,
-        "critical": true
+        "critical": true,
+        "deadlineOverrunDays": null
       }
     ]
   }

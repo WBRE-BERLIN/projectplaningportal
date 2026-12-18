@@ -61,7 +61,7 @@ class DependencyTest extends TestCase
         $response->assertJsonPath('computed.ok', true)->assertJsonPath('computed.project_finish', '2027-03-05')->assertJsonCount(2, 'dependencies');
         $response->assertJsonPath("computed.tasks.$a", [
             'early_start' => '2027-03-01', 'early_finish' => '2027-03-05', 'late_start' => '2027-03-01', 'late_finish' => '2027-03-05',
-            'total_float_days' => 0, 'free_float_days' => 0, 'critical' => true,
+            'total_float_days' => 0, 'free_float_days' => 0, 'critical' => true, 'deadline_overrun_days' => null,
         ]);
         $response->assertJsonPath("computed.tasks.$b.early_finish", '2027-03-02')->assertJsonPath("computed.tasks.$b.total_float_days", 3)->assertJsonPath("computed.tasks.$b.critical", false);
         $response->assertJsonPath("computed.tasks.$c.early_start", '2027-03-05');

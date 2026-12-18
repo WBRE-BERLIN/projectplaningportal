@@ -49,7 +49,7 @@ final class Engine
 
         /** @var array<string, array<string, mixed>> $byId */
         $byId = [];
-        // Per node: duration, floor, incoming, outgoing, es, ef, ls, lf.
+        // Per node: duration, floor, limit, incoming, outgoing, es, ef, ls, lf.
         $nodes = [];
         foreach ($input['tasks'] ?? [] as $task) {
             $id = $task['id'] ?? null;
@@ -59,7 +59,10 @@ final class Engine
             $start = $startText === null ? null : WorkCalendar::parseDay($startText);
             $durationOk = $kind !== 'task' || (is_int($duration) && $duration >= 1 && $duration <= self::MAX_DURATION);
             $startOk = $kind === 'group' || $startText === null || $start !== null;
-            if (! is_string($id) || $id === '' || isset($byId[$id]) || ! is_string($kind) || ! isset(self::KINDS[$kind]) || ! $durationOk || ! $startOk) {
+            $deadlineText = $task['deadline'] ?? null;
+            $deadline = $deadlineText === null ? null : WorkCalendar::parseDay($deadlineText);
+            $deadlineOk = $kind === 'group' || $deadlineText === null || $deadline !== null;
+            if (! is_string($id) || $id === '' || isset($byId[$id]) || ! is_string($kind) || ! isset(self::KINDS[$kind]) || ! $durationOk || ! $startOk || ! $deadlineOk) {
                 $errors[] = ['code' => 'invalid_task', 'taskId' => is_scalar($id) ? (string) $id : ''];
 
                 continue;
@@ -69,6 +72,8 @@ final class Engine
                 $nodes[$id] = [
                     'duration' => $kind === 'milestone' ? 0 : $duration,
                     'floor' => $start === null ? 0 : $calendar->indexOnOrAfter($start),
+                    // The end of the last working day on or before the deadline.
+                    'limit' => $deadline === null ? null : $calendar->indexOnOrBefore($deadline) + 1,
                     'incoming' => [],
                     'outgoing' => [],
                     'es' => 0, 'ef' => 0, 'ls' => 0, 'lf' => 0,
@@ -170,11 +175,12 @@ final class Engine
             }
         }
 
-        // Backward pass: latest points that keep the project finish.
+        // Backward pass: latest points that keep the project finish and every deadline.
         for ($i = count($order) - 1; $i >= 0; $i--) {
             $id = $order[$i];
             $duration = $nodes[$id]['duration'];
-            $lf = $end;
+            $limit = $nodes[$id]['limit'];
+            $lf = $limit !== null && $limit < $end ? $limit : $end;
             foreach ($nodes[$id]['outgoing'] as [$successorId, $type, $lag]) {
                 $to = $type === 'FS' || $type === 'SS' ? $nodes[$successorId]['ls'] : $nodes[$successorId]['lf'];
                 $bound = $to - $lag + ($type === 'SS' || $type === 'SF' ? $duration : 0);
@@ -202,15 +208,18 @@ final class Engine
             // A milestone pushed by predecessors is dated on the working day that ends at its point.
             $shift = $milestone && $node['es'] > $node['floor'] ? 1 : 0;
             $finishShift = $milestone ? $shift : 1;
+            $total = $node['ls'] - $node['es'];
             $results[$id] = [
                 'id' => (string) $id,
                 'earlyStart' => $calendar->dateOf($node['es'] - $shift),
                 'earlyFinish' => $calendar->dateOf($node['ef'] - $finishShift),
-                'lateStart' => $calendar->dateOf($node['ls'] - $shift),
-                'lateFinish' => $calendar->dateOf($node['lf'] - $finishShift),
-                'totalFloatDays' => $node['ls'] - $node['es'],
-                'freeFloatDays' => $free,
-                'critical' => $node['ls'] === $node['es'],
+                // Late points can lie before the project start when a deadline cannot be kept; dates do not.
+                'lateStart' => $calendar->dateOf(max(0, $node['ls'] - $shift)),
+                'lateFinish' => $calendar->dateOf(max(0, $node['lf'] - $finishShift)),
+                'totalFloatDays' => $total,
+                'freeFloatDays' => max(0, min($free, $total)),
+                'critical' => $total <= 0,
+                'deadlineOverrunDays' => $node['limit'] === null ? null : max(0, $node['ef'] - $node['limit']),
             ];
         }
 
@@ -218,7 +227,7 @@ final class Engine
         $depths = [];
         foreach ($byId as $id => $task) {
             if ($task['kind'] === 'group') {
-                $results[$id] = ['id' => (string) $id, 'earlyStart' => null, 'earlyFinish' => null, 'lateStart' => null, 'lateFinish' => null, 'totalFloatDays' => null, 'freeFloatDays' => null, 'critical' => false];
+                $results[$id] = ['id' => (string) $id, 'earlyStart' => null, 'earlyFinish' => null, 'lateStart' => null, 'lateFinish' => null, 'totalFloatDays' => null, 'freeFloatDays' => null, 'critical' => false, 'deadlineOverrunDays' => null];
             }
             $depth = 0;
             for ($parentId = $task['parentId']; $parentId !== null; $parentId = $byId[$parentId]['parentId']) {

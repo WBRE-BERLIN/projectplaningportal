@@ -4,13 +4,14 @@ import { api, ApiError, type ComputedTask, type ScheduleData, type Task, type Ta
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
-import { buildRows, moveTargets, type MoveTarget, type TaskRow } from '../lib/taskTree';
+import { buildRows, filterTasks, moveTargets, type MoveTarget, type TaskFilter, type TaskRow } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
+import { DeadlineBanner } from './ScheduleTools';
 
 function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean }) {
   if (kind === 'milestone') {
     return (
-      <span title={contractual ? t.schedule.contractual : t.schedule.kinds.milestone} style={{ color: 'var(--accent)', display: 'inline-flex' }}>
+      <span title={contractual ? t.deadline.contractualHint : t.schedule.kinds.milestone} style={{ color: 'var(--accent)', display: 'inline-flex' }}>
         <Icon name="diamond" />
       </span>
     );
@@ -22,7 +23,7 @@ function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean 
   );
 }
 
-export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; canEdit: boolean }) {
+export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: string; canEdit: boolean; filter: TaskFilter }) {
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
   const schedule = useQuery({ queryKey: key, queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}`) });
@@ -50,7 +51,9 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
 
   const tasks = schedule.data.tasks;
   const { dependencies, computed } = schedule.data;
-  const rows = buildRows(tasks, collapsed);
+  // A filter shows its matches even inside collapsed groups.
+  const visible = filterTasks(tasks, computed.tasks, filter);
+  const rows = buildRows(tasks, visible ? new Set() : collapsed, visible);
   const numbers = new Map(buildRows(tasks).map((row) => [row.task.id, row.number]));
   const linkingTask = tasks.find((task) => task.id === linking) ?? null;
   const selectedTask = tasks.find((task) => task.id === selected) ?? null;
@@ -132,12 +135,13 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
       <div className="tk-row tk-row--between">
         {addButtons || <span />}
         <span className="tk-row">
-          <span className="tk-caption">{insertGroup && canEdit ? t.schedule.insertHint(insertGroup.name) : t.schedule.count(tasks.length)}</span>
+          <span className="tk-caption">{visible ? t.schedule.filtered(rows.length, tasks.length) : insertGroup && canEdit ? t.schedule.insertHint(insertGroup.name) : t.schedule.count(tasks.length)}</span>
           {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
         </span>
       </div>
       <ErrorMessage>{linking ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
+      <DeadlineBanner schedule={schedule.data} />
       <div className="tk-card tk-card--flush">
         <table className="tk-table">
           <thead>
@@ -158,6 +162,13 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
             </tr>
           </thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={canEdit ? 9 : 8} className="tk-muted">
+                  {t.schedule.noMatch}
+                </td>
+              </tr>
+            )}
             {rows.map((row) => {
               const { task } = row;
               const targets = moveTargets(row, tasks);
@@ -262,7 +273,7 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
                     ) : task.kind === 'milestone' ? (
                       canEdit ? (
                         <label className="tk-check">
-                          <input type="checkbox" checked={task.is_contractual} onChange={(e) => update(task, { is_contractual: e.target.checked })} />
+                          <input type="checkbox" title={t.deadline.contractualHint} checked={task.is_contractual} onChange={(e) => update(task, { is_contractual: e.target.checked })} />
                           {t.schedule.contractual}
                         </label>
                       ) : task.is_contractual ? (
@@ -278,9 +289,14 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
                   <td>
                     {isGroup || !dates || dates.total_float_days === null ? (
                       <span className="tk-muted">–</span>
+                    ) : (dates.deadline_overrun_days ?? 0) > 0 ? (
+                      <span className="tk-badge tk-badge--danger" title={t.deadline.lateHint(task.start_date ? formatDate(task.start_date) : '')}>
+                        <Icon name="alert" />
+                        {t.deadline.late(dates.deadline_overrun_days ?? 0)}
+                      </span>
                     ) : dates.critical ? (
-                      <span className="tk-badge tk-badge--critical" title={t.schedule.criticalHint}>
-                        {t.schedule.critical}
+                      <span className="tk-badge tk-badge--critical" title={dates.total_float_days < 0 ? t.schedule.negativeFloatHint : t.schedule.criticalHint}>
+                        {dates.total_float_days < 0 ? t.schedule.negativeFloat(dates.total_float_days) : t.schedule.critical}
                       </span>
                     ) : (
                       <span className="tk-mono" title={t.schedule.floatHint}>

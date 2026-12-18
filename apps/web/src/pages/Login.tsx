@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Session } from '../api';
 import { AuthCard, ErrorMessage, Icon, Logo, MicrosoftButton } from '../components/ui';
 import { errorText, t } from '../i18n/de';
@@ -57,6 +57,9 @@ export function Login() {
         <button className="tk-btn tk-btn--primary tk-btn--block" disabled={busy}>
           {t.login.submit}
         </button>
+        <Link to="/passwort-vergessen" style={{ textAlign: 'center' }}>
+          {t.login.forgot}
+        </Link>
       </form>
       <span className="tk-caption tk-row">
         <Icon name="lock" />

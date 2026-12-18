@@ -77,6 +77,12 @@ final class WorkCalendar
         return isset($this->regionDays[$year][$day]);
     }
 
+    /** @return list<int> the ISO weekdays that are worked */
+    public function workingWeekdays(): array
+    {
+        return array_keys($this->worked);
+    }
+
     /** Whether work happens on this day (any day, also before the project start). */
     public function isWorkingDay(int $day): bool
     {
@@ -117,6 +123,12 @@ final class WorkCalendar
         }
 
         return self::formatDay($this->days[$index]);
+    }
+
+    /** Index of the last working day on or before this day; -1 if there is none since the project start. */
+    public function indexOnOrBefore(int $day): int
+    {
+        return $this->indexOnOrAfter($day + 1) - 1;
     }
 
     /** Index of the first working day on or after this day; days before the project start give 0. */

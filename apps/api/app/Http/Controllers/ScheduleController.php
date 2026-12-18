@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\ScheduleExportData;
+use App\Exports\ScheduleGanttPdf;
+use App\Exports\ScheduleXlsxExport;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
 use App\Models\Schedule;
@@ -9,6 +12,9 @@ use App\Models\Task;
 use App\Support\ScheduleCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ScheduleController extends Controller
 {
@@ -48,6 +54,30 @@ class ScheduleController extends Controller
             'dependencies' => $dependencies->map(fn (Dependency $d) => $d->toApi()),
             // Dates, float and critical path as calculated by the engine. The server is authoritative.
             'computed' => $calculator->present($calculator->calculate($schedule, $tasks, $dependencies)),
+        ]);
+    }
+
+    /** The schedule as a spreadsheet. Everyone who may read the schedule may export it. */
+    public function exportXlsx(Request $request, ScheduleCalculator $calculator, ScheduleXlsxExport $export, string $id): BinaryFileResponse
+    {
+        $data = ScheduleExportData::for($this->findSchedule($this->membership($request), $id), $calculator);
+        // Inside the app's own storage: shared hosting may not allow the system's temp folder.
+        $path = $export->write($data, storage_path('app/private/exports'));
+
+        return response()->download($path, $data->fileName().'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
+    }
+
+    /** The schedule as a Gantt chart in a PDF. */
+    public function exportPdf(Request $request, ScheduleCalculator $calculator, ScheduleGanttPdf $export, string $id): Response
+    {
+        $format = $request->validate(['format' => ['sometimes', Rule::in(array_keys(ScheduleGanttPdf::FORMATS))]])['format'] ?? 'a3';
+        $data = ScheduleExportData::for($this->findSchedule($this->membership($request), $id), $calculator);
+
+        return response($export->render($data, $format), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$data->fileName().'.pdf"',
         ]);
     }
 

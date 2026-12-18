@@ -118,6 +118,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Zeitrechnung in **Arbeitstagen** auf Basis des Kalenders; Datumswerte als `YYYY-MM-DD` ohne Zeitzone speichern.
 - Zyklen in Abhängigkeiten werden erkannt und abgelehnt, nicht stillschweigend aufgelöst.
 - Gesetzliche Feiertage je Bundesland berechnet die Engine selbst (`holidayRegion` im Kalender, Fixtures in `fixtures/holidays`); arbeitsfreie Zeiten eines Projekts kommen als `nonWorkingDates` hinein.
+- Ein Vertragstermin (`deadline`, in der Datenbank: Meilenstein mit `is_contractual` und eigenem Datum) verschiebt nichts. Er begrenzt die späten Termine; der Gesamtpuffer davor kann negativ werden, `deadlineOverrunDays` nennt die Verspätung. Kritisch ist, was keinen Puffer hat (≤ 0).
 - Jede Änderung an der Engine braucht Unit-Tests mit festen Beispielnetzplänen (Golden Tests).
 
 ### Daten und Historie
@@ -139,6 +140,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 ### Import/Export
 - Jeder Importer liefert ein neutrales Zwischenformat (`ImportedSchedule`) und eine Liste von Warnungen.
 - Nichts wird beim Import stillschweigend verworfen: unbekannte Felder → Warnung.
+- Exporte entstehen auf dem Server in `apps/api/app/Exports` (PDF mit TCPDF, XLSX mit OpenSpout) aus den Ergebnissen der Engine; dort wird nichts berechnet. Die Farben des PDF stehen in `config/takto.php` und müssen den Tokens des UI Kits entsprechen (Test).
 
 ## Projektstruktur (Ziel)
 

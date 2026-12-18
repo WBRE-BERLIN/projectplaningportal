@@ -27,6 +27,7 @@ const paths = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   trade: 'M4 20l9-9M11 5l3-2 7 7-2 3zM13 11l-2-2',
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {

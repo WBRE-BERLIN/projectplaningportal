@@ -59,5 +59,6 @@ Mitgliederverwaltung. Projekte, Terminpläne und Vorgänge (Sammelvorgänge, Mei
 als bearbeitbare Liste mit Änderungsprotokoll. Abhängigkeiten (EA, AA, EE, AE mit Versatz) und die Netzplan-Engine
 in TypeScript und PHP: Endtermine, Gesamt- und freier Puffer, kritischer Pfad, Zykluserkennung, Montag bis Freitag
 als Arbeitstage. Arbeitskalender je Projekt (Feiertage je Bundesland, Arbeitstage, arbeitsfreie Zeiten), Gewerke mit Farben
-und die Gantt-Ansicht (verschieben, Dauer ziehen, verknüpfen). Noch nicht vorhanden: Export (PDF, XLSX),
-Freigabe von Projekten für Externe, „Passwort vergessen“. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).
+und die Gantt-Ansicht (verschieben, Dauer ziehen, verknüpfen). Export als PDF (Gantt) und Excel, Vertragstermine mit Warnung,
+Filter nach Gewerk, Bezeichnung und kritischem Pfad, „Passwort vergessen“. Damit ist Phase 1 vollständig.
+Noch nicht vorhanden: Freigabe von Projekten für Externe und alles ab Phase 2. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).

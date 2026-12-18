@@ -149,7 +149,10 @@ export interface ComputedTask {
   late_finish: string | null;
   total_float_days: number | null;
   free_float_days: number | null;
+  /** True when there is no float left (zero or negative). */
   critical: boolean;
+  /** Contractual milestones only: working days after the contractual date; 0 when it is kept. */
+  deadline_overrun_days: number | null;
 }
 
 export interface ScheduleData {
