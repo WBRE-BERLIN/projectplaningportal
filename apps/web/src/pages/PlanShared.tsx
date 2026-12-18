@@ -1,0 +1,482 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { api, ApiError, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { CommitInput } from '../components/CommitInput';
+import { ErrorMessage, Icon } from '../components/ui';
+import { errorText, formatDate, t } from '../i18n/de';
+import { isoWeek, offRanges, xOf, type Timeline } from '../lib/gantt';
+import { mayReport } from './ScheduleTools';
+
+/** What the area plan and the Gantt chart share: loading and changing a schedule, the time axis, dragging, the entry dialog. */
+
+export type Zoom = 'day' | 'week' | 'month';
+export const ZOOMS: Zoom[] = ['day', 'week', 'month'];
+export const DAY_WIDTH: Record<Zoom, number> = { day: 30, week: 16, month: 5 };
+export const HEAD = 44;
+
+export function todayDay(): number {
+  const now = new Date();
+  return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
+}
+
+/** Loads a schedule and runs changes on it. Dates come from the engine on the server, so every change reloads. */
+export function usePlan(scheduleId: string, baselineId: string | null = null) {
+  const client = useQueryClient();
+  const key = ['schedule', scheduleId];
+  const schedule = useQuery({
+    queryKey: [...key, baselineId ?? ''],
+    queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}${baselineId ? `?baseline=${baselineId}` : ''}`),
+    // Keeps the plan on screen while another baseline loads.
+    placeholderData: (previous) => previous,
+  });
+  const trades = useQuery({ queryKey: ['trades'], queryFn: () => api<{ trades: Trade[] }>('GET', '/trades') }).data?.trades ?? [];
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => client.invalidateQueries({ queryKey: key });
+  const run = useMutation({
+    mutationFn: async (action: () => Promise<unknown>) => {
+      await action();
+      await reload();
+    },
+    onMutate: () => setError(null),
+    onError: (e) => {
+      setError(errorText(e instanceof ApiError ? e.code : 'unknown'));
+      // The view may show something the server refused; load the real state.
+      void reload();
+    },
+  });
+  return { schedule, trades, error, setError, busy: run.isPending, change: (action: () => Promise<unknown>) => run.mutate(action) };
+}
+
+/** Creates an entry; resolves with its id. */
+export async function createTask(scheduleId: string, kind: TaskKind, parentId: string | null, extra: { name?: string; start_date?: string } = {}): Promise<string> {
+  const created = await api<{ task: Task }>('POST', `/schedules/${scheduleId}/tasks`, { kind, name: extra.name ?? t.schedule.newNames[kind], parent_id: parentId, ...(extra.start_date ? { start_date: extra.start_date } : {}) });
+  return created.task.id;
+}
+
+/** Months (or years) on top, days / calendar weeks / months below. */
+export function TimeScale({ timeline, zoom }: { timeline: Timeline; zoom: Zoom }) {
+  const top: { x: number; label: string }[] = [];
+  const bottom: { x: number; width: number; label: string }[] = [];
+  const { dayWidth } = timeline;
+  for (let day = timeline.firstDay; day < timeline.firstDay + timeline.days; day++) {
+    const date = new Date(day * 86_400_000);
+    const first = day === timeline.firstDay;
+    const monthStart = date.getUTCDate() === 1;
+    const x = xOf(timeline, day);
+    if (zoom === 'month') {
+      if (first || (monthStart && date.getUTCMonth() === 0)) top.push({ x, label: String(date.getUTCFullYear()) });
+      if (monthStart) bottom.push({ x, width: 31 * dayWidth, label: t.gantt.monthsShort[date.getUTCMonth()] });
+    } else {
+      // A label right before the next month's would overlap it.
+      if (monthStart || (first && date.getUTCDate() < 22)) top.push({ x, label: `${t.gantt.months[date.getUTCMonth()]} ${date.getUTCFullYear()}` });
+      if (zoom === 'day') bottom.push({ x, width: dayWidth, label: String(date.getUTCDate()) });
+      else if (date.getUTCDay() === 1) bottom.push({ x, width: 7 * dayWidth, label: t.gantt.week(isoWeek(day)) });
+    }
+  }
+  return (
+    <div className="tk-plan__head tk-gantt__scale" style={{ height: HEAD }}>
+      {top.map((mark) => (
+        <span key={mark.x} className="tk-gantt__week" style={{ left: mark.x, whiteSpace: 'nowrap' }}>
+          {mark.label}
+        </span>
+      ))}
+      {bottom.map((mark) => (
+        <span key={mark.x} className="tk-gantt__day" style={{ left: mark.x, width: mark.width, overflow: 'hidden' }}>
+          {mark.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Shaded days without work and the line for today, behind the rows. */
+export function Backdrop({ calendar, timeline }: { calendar: ScheduleData['calendar']; timeline: Timeline }) {
+  const today = todayDay();
+  return (
+    <div className="tk-plan__back">
+      {timeline.dayWidth >= 8 &&
+        offRanges(calendar, timeline).map((range) => (
+          <div key={range.day} className={'tk-gantt__off' + (range.holiday ? ' tk-gantt__off--holiday' : '')} style={{ left: xOf(timeline, range.day), width: range.length * timeline.dayWidth }} />
+        ))}
+      {today >= timeline.firstDay && today < timeline.firstDay + timeline.days && <div className="tk-gantt__today" style={{ left: xOf(timeline, today) }} />}
+    </div>
+  );
+}
+
+export function ZoomControls({ zoom, onZoom, onToday }: { zoom: Zoom; onZoom: (zoom: Zoom) => void; onToday: () => void }) {
+  return (
+    <div className="tk-row">
+      <div className="tk-seg" role="group" aria-label={t.gantt.zoom}>
+        {ZOOMS.map((option) => (
+          <button key={option} aria-pressed={zoom === option} onClick={() => onZoom(option)}>
+            {t.gantt.zooms[option]}
+          </button>
+        ))}
+      </div>
+      <button className="tk-btn" title={t.plan.todayHint} onClick={onToday}>
+        <Icon name="calendar" />
+        {t.plan.today}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Scrolling of a plan view: jumps to a day, moves the visible part by dragging empty space, and
+ * changes the scale with Ctrl + wheel. `side`: width of the sticky row titles.
+ */
+export function usePlanScroll(scroller: RefObject<HTMLDivElement>, timeline: Timeline | null, side: number, zoom: Zoom, onZoom: (zoom: Zoom) => void) {
+  const [panning, setPanning] = useState(false);
+  const pan = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  const ready = timeline !== null;
+  const latest = useRef({ timeline, zoom, onZoom });
+  latest.current = { timeline, zoom, onZoom };
+
+  const toDay = (day: number) => {
+    const current = latest.current.timeline;
+    if (current && scroller.current) scroller.current.scrollLeft = Math.max(0, xOf(current, day) - 4 * current.dayWidth);
+  };
+  const toToday = () => toDay(todayDay());
+
+  // Opens on today when the plan covers it, else at its beginning.
+  useEffect(() => {
+    const current = latest.current.timeline;
+    const today = todayDay();
+    if (current && today > current.firstDay && today < current.firstDay + current.days) toDay(today);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the plan has loaded
+  }, [ready]);
+
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const index = ZOOMS.indexOf(latest.current.zoom) + (event.deltaY > 0 ? 1 : -1);
+      if (index >= 0 && index < ZOOMS.length) latest.current.onZoom(ZOOMS[index]);
+    };
+    // Not passive: the browser's own zoom must not happen as well.
+    element.addEventListener('wheel', wheel, { passive: false });
+    return () => element.removeEventListener('wheel', wheel);
+  }, [scroller, ready]);
+
+  const panHandlers = {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      // Touch scrolls by itself; bars and buttons stop the event before it gets here.
+      if (event.button !== 0 || event.pointerType === 'touch' || !scroller.current) return;
+      pan.current = { x: event.clientX, y: event.clientY, left: scroller.current.scrollLeft, top: scroller.current.scrollTop, moved: false };
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      const start = pan.current;
+      if (!start || !scroller.current) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (!start.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!start.moved) {
+        start.moved = true;
+        setPanning(true);
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+      scroller.current.scrollLeft = start.left - dx;
+      scroller.current.scrollTop = start.top - dy;
+    },
+    onPointerUp: () => {
+      pan.current = null;
+      setPanning(false);
+    },
+    onPointerCancel: () => {
+      pan.current = null;
+      setPanning(false);
+    },
+  };
+
+  /** The day under a pointer position, for creating an entry where the user points. */
+  const dayAt = (clientX: number): number | null => {
+    const current = latest.current.timeline;
+    const element = scroller.current;
+    if (!current || !element) return null;
+    const x = clientX - element.getBoundingClientRect().left + element.scrollLeft - side;
+    return current.firstDay + Math.floor(x / current.dayWidth);
+  };
+
+  return { panning, panHandlers, toToday, dayAt };
+}
+
+/** A pointer drag on a bar. `x`/`y`: pointer position inside the chart area, for the rubber band of a link. */
+export interface Drag {
+  id: string;
+  mode: 'move' | 'resize' | 'link';
+  originX: number;
+  dx: number;
+  x: number;
+  y: number;
+  /** False until the pointer has moved far enough to mean a drag and not a click. */
+  active: boolean;
+  /** Link only: the entry under the pointer. */
+  target: string | null;
+}
+
+/**
+ * Dragging bars: move, change the duration, link. A press that does not move is a click and
+ * changes nothing. `onDrop` gets the whole days moved, or the entry the link was dropped on.
+ */
+export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: RefObject<HTMLElement>; onDrop: (task: Task, mode: Drag['mode'], days: number, target: string | null) => void }) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const moved = useRef(false);
+  const targetAt = (event: PointerEvent<HTMLElement>, own: string) => {
+    const id = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task]')?.dataset.task;
+    return id && id !== own ? id : null;
+  };
+
+  return {
+    drag,
+    /** Whether the last press on a bar ended without dragging, so it counts as a click. */
+    wasClick: () => !moved.current,
+    /** Px a bar's left edge (`edge` "start") or right edge ("end") is shifted by while it is dragged. */
+    shift(taskId: string, edge: 'start' | 'end'): number {
+      if (!drag || !drag.active || drag.id !== taskId || drag.mode === 'link') return 0;
+      if (drag.mode === 'resize' && edge === 'start') return 0;
+      return Math.round(drag.dx / options.dayWidth) * options.dayWidth;
+    },
+    begin(event: PointerEvent<HTMLElement>, task: Task, mode: Drag['mode']) {
+      // Always stops here: a press on a bar must not start moving the visible part.
+      event.stopPropagation();
+      moved.current = false;
+      if (!options.enabled || event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDrag({ id: task.id, mode, originX: event.clientX, dx: 0, x: 0, y: 0, active: false, target: null });
+    },
+    handlers(task: Task) {
+      return {
+        onPointerMove: (event: PointerEvent<HTMLElement>) => {
+          if (!drag || drag.id !== task.id) return;
+          const dx = event.clientX - drag.originX;
+          const box = options.area.current?.getBoundingClientRect();
+          const active = drag.active || Math.abs(dx) > 4 || drag.mode === 'link';
+          if (active) moved.current = true;
+          setDrag({ ...drag, dx, active, x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0), target: drag.mode === 'link' ? targetAt(event, task.id) : null });
+        },
+        onPointerUp: (event: PointerEvent<HTMLElement>) => {
+          if (!drag || drag.id !== task.id) return;
+          const current = drag;
+          setDrag(null);
+          if (!current.active) return;
+          if (current.mode === 'link') {
+            const target = targetAt(event, task.id);
+            if (target) options.onDrop(task, 'link', 0, target);
+          } else {
+            const days = Math.round(current.dx / options.dayWidth);
+            if (days !== 0) options.onDrop(task, current.mode, days, null);
+          }
+        },
+        onPointerCancel: () => setDrag(null),
+      };
+    },
+  };
+}
+
+/**
+ * One entry of the plan: name, duration, start, trade, progress. Every control saves at once;
+ * what the member may not change is shown as text.
+ */
+export function TaskDialog({
+  data,
+  task,
+  trades,
+  canEdit,
+  busy,
+  error,
+  reportCount,
+  change,
+  onLinks,
+  onReports,
+  onClose,
+}: {
+  data: ScheduleData;
+  task: Task;
+  trades: Trade[];
+  canEdit: boolean;
+  busy: boolean;
+  error: string | null;
+  reportCount: number;
+  change: (action: () => Promise<unknown>) => void;
+  onLinks: () => void;
+  onReports: () => void;
+  onClose: () => void;
+}) {
+  const dates = data.computed.tasks[task.id];
+  const isGroup = task.kind === 'group';
+  const reports = mayReport(data, task);
+  const update = (changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'trade_id'>>) => change(() => api('PATCH', `/tasks/${task.id}`, changes));
+  const progress = (progress_percent: number) => change(() => api('PATCH', `/tasks/${task.id}/progress`, { progress_percent }));
+  const below = data.tasks.filter((other) => other.parent_id === task.id).length;
+  const predecessors = data.dependencies.filter((dependency) => dependency.successor_id === task.id).length;
+  const trade = trades.find((option) => option.id === task.trade_id);
+  const overrun = dates?.deadline_overrun_days ?? 0;
+
+  useEffect(() => {
+    const key = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+
+  function remove() {
+    if (!window.confirm(below > 0 ? t.schedule.confirmRemoveGroup(task.name, below) : t.plan.confirmRemove(task.name))) return;
+    change(() => api('DELETE', `/tasks/${task.id}`));
+    onClose();
+  }
+
+  return (
+    <div className="tk-overlay" role="dialog" aria-modal="true" aria-labelledby="task-title" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="tk-modal" style={{ maxWidth: 520, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+        <div className="tk-modal__head">
+          <h2 className="tk-h" id="task-title">
+            {isGroup ? t.plan.area : t.schedule.kinds[task.kind]}
+          </h2>
+          <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.common.close} onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </div>
+        <div className="tk-modal__body" style={{ overflowY: 'auto' }}>
+          <ErrorMessage>{error}</ErrorMessage>
+          <label className="tk-field">
+            <span className="tk-label">{t.plan.name}</span>
+            {canEdit ? <CommitInput className="tk-input" value={task.name} required maxLength={255} selectOnMount={task.name === t.schedule.newNames[task.kind] || task.name === t.plan.newArea} onCommit={(name) => update({ name: name.trim() })} /> : <strong>{task.name}</strong>}
+          </label>
+          {!isGroup && (
+            <>
+              <div className="tk-row" style={{ alignItems: 'flex-end' }}>
+                {task.kind === 'task' && (
+                  <label className="tk-field" style={{ width: 150 }}>
+                    <span className="tk-label">{t.plan.duration}</span>
+                    {canEdit ? (
+                      <CommitInput className="tk-input" type="number" min={1} max={5000} required value={String(task.duration_days ?? 1)} onCommit={(value) => update({ duration_days: Number(value) })} />
+                    ) : (
+                      <span>
+                        {task.duration_days} {t.schedule.workdays}
+                      </span>
+                    )}
+                  </label>
+                )}
+                <label className="tk-field" style={{ flex: 1, minWidth: 160 }}>
+                  <span className="tk-label" title={t.schedule.startHint}>
+                    {task.is_contractual ? t.schedule.contractual : t.plan.start}
+                  </span>
+                  {canEdit ? (
+                    <CommitInput className="tk-input" type="date" value={task.start_date ?? ''} onCommit={(value) => update({ start_date: value === '' ? null : value })} />
+                  ) : (
+                    <span>{task.start_date ? formatDate(task.start_date) : t.plan.startAuto}</span>
+                  )}
+                </label>
+              </div>
+              {task.kind === 'milestone' && canEdit && (
+                <label className="tk-check" title={t.deadline.contractualHint}>
+                  <input
+                    type="checkbox"
+                    checked={task.is_contractual}
+                    disabled={busy}
+                    onChange={(event) => {
+                      // Read now: the controlled box snaps back before the request starts.
+                      const is_contractual = event.target.checked;
+                      update({ is_contractual });
+                    }}
+                  />
+                  {t.schedule.contractual}
+                </label>
+              )}
+              <label className="tk-field">
+                <span className="tk-label">{t.plan.trade}</span>
+                {canEdit ? (
+                  <select
+                    className="tk-input"
+                    value={task.trade_id ?? ''}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const trade_id = event.target.value === '' ? null : event.target.value;
+                      update({ trade_id });
+                    }}
+                  >
+                    <option value="">{t.schedule.noTrade}</option>
+                    {trades.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span>{trade?.name ?? t.schedule.noTrade}</span>
+                )}
+              </label>
+              <div className="tk-field">
+                <span className="tk-label">{t.progress.col}</span>
+                {!reports ? (
+                  <span>{task.kind === 'milestone' ? (task.progress_percent >= 100 ? t.progress.reached : t.progress.open) : `${task.progress_percent} %`}</span>
+                ) : task.kind === 'milestone' ? (
+                  <label className="tk-check">
+                    <input
+                      type="checkbox"
+                      checked={task.progress_percent >= 100}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const reached = event.target.checked;
+                        progress(reached ? 100 : 0);
+                      }}
+                    />
+                    {t.progress.reached}
+                  </label>
+                ) : (
+                  <div className="tk-row">
+                    {[0, 25, 50, 75, 100].map((step) => (
+                      <button key={step} className={'tk-btn' + (task.progress_percent === step ? ' tk-btn--primary' : '')} disabled={busy} onClick={() => progress(step)}>
+                        {step} %
+                      </button>
+                    ))}
+                    <CommitInput className="tk-input" style={{ width: 84 }} type="number" min={0} max={100} required aria-label={t.progress.label} value={String(task.progress_percent)} onCommit={(value) => progress(Number(value))} />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {dates?.early_start && dates.early_finish && (
+            <p className="tk-row" style={{ margin: 0 }}>
+              <span className="tk-mono">{task.kind === 'milestone' ? formatDate(dates.early_start) : t.plan.dates(formatDate(dates.early_start), formatDate(dates.early_finish))}</span>
+              {isGroup ? (
+                <span className="tk-badge">{data.progress[task.id] ?? 0} %</span>
+              ) : overrun > 0 ? (
+                <span className="tk-badge tk-badge--danger">{t.deadline.late(overrun)}</span>
+              ) : dates.critical ? (
+                <span className="tk-badge tk-badge--danger" title={t.schedule.criticalHint}>
+                  {(dates.total_float_days ?? 0) < 0 ? t.schedule.negativeFloat(dates.total_float_days ?? 0) : t.schedule.critical}
+                </span>
+              ) : (
+                dates.total_float_days !== null && <span className="tk-badge">{t.plan.float(dates.total_float_days)}</span>
+              )}
+            </p>
+          )}
+        </div>
+        <div className="tk-modal__foot" style={{ justifyContent: 'space-between' }}>
+          <div className="tk-row">
+            {!isGroup && canEdit && (
+              <button className="tk-btn" onClick={onLinks}>
+                <Icon name="link" />
+                {t.plan.links(predecessors)}
+              </button>
+            )}
+            {!isGroup && (reports || reportCount > 0) && (
+              <button className="tk-btn" onClick={onReports}>
+                <Icon name="edit" />
+                {reports ? t.plan.reports(reportCount) : t.plan.reportsRead(reportCount)}
+              </button>
+            )}
+          </div>
+          {canEdit && (
+            <button className="tk-btn tk-btn--danger" disabled={busy} onClick={remove}>
+              <Icon name="trash" />
+              {t.schedule.remove}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -5,12 +5,14 @@ import { api, ApiError, type Project, type Session } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, t } from '../i18n/de';
 import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
+import { AreaPlan } from './AreaPlan';
 import { CalendarDialog } from './CalendarDialog';
 import { Gantt } from './Gantt';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
 import { ExportButtons, FilterBar } from './ScheduleTools';
 import { ShareDialog } from './ShareDialog';
+import { TicketsView } from './Tickets';
 
 export function ProjectPage({ session }: { session: Session }) {
   const { projectId = '', scheduleId } = useParams();
@@ -21,7 +23,11 @@ export function ProjectPage({ session }: { session: Session }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   // The view is part of the address, so a link or a reload opens the same one.
   const [search, setSearch] = useSearchParams();
-  const view = search.get('ansicht') === 'gantt' ? 'gantt' : 'table';
+  // The plan by area is the default; Gantt, table and tickets are named in the address.
+  const VIEWS = { gantt: 'gantt', tabelle: 'table', tickets: 'tickets' } as const;
+  const viewParam = search.get('ansicht') ?? '';
+  const view = viewParam in VIEWS ? VIEWS[viewParam as keyof typeof VIEWS] : 'areas';
+  const viewQuery = view === 'areas' ? '' : `?ansicht=${viewParam}`;
   const [error, setError] = useState<string | null>(null);
   // Kept here so the filter stays when switching between table and Gantt.
   const [filter, setFilter] = useState<TaskFilter>(NO_FILTER);
@@ -57,7 +63,7 @@ export function ProjectPage({ session }: { session: Session }) {
   const p = project.data;
   const current = p.schedules.find((s) => s.id === scheduleId);
   if (!current) {
-    return p.schedules.length > 0 ? <Navigate to={`/projekte/${p.id}/${p.schedules[0].id}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
+    return p.schedules.length > 0 ? <Navigate to={`/projekte/${p.id}/${p.schedules[0].id}${viewQuery}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
   }
 
   function addSchedule() {
@@ -136,7 +142,7 @@ export function ProjectPage({ session }: { session: Session }) {
       <div className="tk-row tk-row--between" style={{ borderBottom: '1px solid var(--line)', alignItems: 'flex-end' }}>
         <nav className="tk-tabs" style={{ borderBottom: 0 }}>
           {p.schedules.map((s) => (
-            <Link key={s.id} onClick={() => setBaselineId(null)} to={`/projekte/${p.id}/${s.id}${view === 'gantt' ? '?ansicht=gantt' : ''}`} aria-current={s.id === current.id ? 'page' : undefined}>
+            <Link key={s.id} onClick={() => setBaselineId(null)} to={`/projekte/${p.id}/${s.id}${viewQuery}`} aria-current={s.id === current.id ? 'page' : undefined}>
               {s.name}
             </Link>
           ))}
@@ -164,21 +170,31 @@ export function ProjectPage({ session }: { session: Session }) {
       <div className="tk-row tk-row--between">
         <div className="tk-row">
           <div className="tk-seg" role="group" aria-label={t.schedule.view}>
-            <button aria-pressed={view === 'table'} onClick={() => setSearch({}, { replace: true })}>
-              {t.schedule.viewTable}
+            <button aria-pressed={view === 'areas'} onClick={() => setSearch({}, { replace: true })}>
+              {t.schedule.viewAreas}
             </button>
             <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
               {t.schedule.viewGantt}
             </button>
+            <button aria-pressed={view === 'table'} onClick={() => setSearch({ ansicht: 'tabelle' }, { replace: true })}>
+              {t.schedule.viewTable}
+            </button>
+            <button aria-pressed={view === 'tickets'} onClick={() => setSearch({ ansicht: 'tickets' }, { replace: true })}>
+              {t.schedule.viewTickets}
+            </button>
           </div>
-          <FilterBar filter={filter} onChange={setFilter} />
+          {view !== 'tickets' && <FilterBar filter={filter} onChange={setFilter} />}
         </div>
-        <ExportButtons scheduleId={current.id} />
+        {view !== 'tickets' && <ExportButtons scheduleId={current.id} />}
       </div>
-      {view === 'gantt' ? (
-        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
-      ) : (
+      {view === 'tickets' ? (
+        <TicketsView project={p} session={session} />
+      ) : view === 'gantt' ? (
+        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
+      ) : view === 'table' ? (
         <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
+      ) : (
+        <AreaPlan key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} userId={session.user.id} />
       )}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
       {sharing && <ShareDialog project={p} onClose={() => setSharing(false)} />}

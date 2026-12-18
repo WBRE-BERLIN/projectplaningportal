@@ -43,7 +43,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 export type Role = 'admin' | 'planner' | 'editor' | 'viewer' | 'trade';
 
 export interface Session {
-  user: { id: string; name: string; email: string; has_password: boolean; has_microsoft: boolean };
+  user: { id: string; name: string; email: string; has_password: boolean; has_microsoft: boolean; notify_by_email: boolean };
   auth_method: 'password' | 'microsoft' | null;
   current_organization_id: string | null;
   organizations: { id: string; name: string; role: Role; is_external: boolean; selectable: boolean }[];
@@ -199,4 +199,78 @@ export interface ProjectShare {
   role: Role;
   has_access: boolean;
   trade_id: string | null;
+}
+
+/** Sends a form with files (multipart) to the API; errors as in `api`. */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch('/api' + path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+    body: form,
+  });
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const payload = (data ?? {}) as { message?: string; errors?: Record<string, string[]> };
+    const fields = payload.errors ?? {};
+    const firstFieldCode = Object.values(fields)[0]?.[0];
+    // The web server refuses a request that is too large before the app sees it.
+    throw new ApiError(response.status, response.status === 413 ? 'upload_too_large' : (firstFieldCode ?? payload.message ?? 'unknown'), fields);
+  }
+  return data as T;
+}
+
+export type DisruptionReason = 'weather' | 'material' | 'staff' | 'predecessor' | 'planning' | 'other';
+
+/** A message from the site about one task. */
+export interface StatusReport {
+  id: string;
+  task_id: string;
+  /** Null: the account no longer exists. */
+  author: string | null;
+  user_id: string | null;
+  text: string | null;
+  reason: DisruptionReason | null;
+  /** Progress reported with this message, if any. */
+  progress_percent: number | null;
+  /** ISO 8601 with time. */
+  created_at: string;
+  /** Ids of the photos; the image is at `/api/report-photos/{id}`. */
+  photos: string[];
+}
+
+export type TicketKind = 'task' | 'rework' | 'defect';
+export type TicketStatus = 'open' | 'in_progress' | 'done';
+
+export interface Ticket {
+  id: string;
+  task_id: string | null;
+  trade_id: string | null;
+  kind: TicketKind;
+  title: string;
+  description: string | null;
+  status: TicketStatus;
+  /** `YYYY-MM-DD` */
+  due_date: string | null;
+  created_at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  type: 'report.created' | 'ticket.assigned' | 'ticket.done' | 'deadline.violated' | (string & {});
+  data: {
+    project_name?: string;
+    actor_name?: string;
+    task_id?: string;
+    task_name?: string;
+    reason?: DisruptionReason | null;
+    ticket_id?: string;
+    ticket_title?: string;
+    days?: number;
+  };
+  project_id: string | null;
+  read: boolean;
+  /** ISO 8601 with time. */
+  created_at: string;
 }

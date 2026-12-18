@@ -4,6 +4,7 @@ import { api, type Session } from '../api';
 import { t } from '../i18n/de';
 import { release } from '../release';
 import { useSetSession } from '../session';
+import { NotificationBell } from './NotificationBell';
 import { Icon, initials, Logo } from './ui';
 
 function OrgSwitcher({ session }: { session: Session }) {
@@ -115,6 +116,7 @@ export function Shell({ session }: { session: Session }) {
           <b>{current?.name ?? 'Takto'}</b>
         </div>
         <div className="tk-grow" />
+        {current && <NotificationBell key={current.id} />}
         <button className="tk-btn tk-btn--ghost" onClick={logout}>
           <Icon name="logout" />
           {t.nav.logout}

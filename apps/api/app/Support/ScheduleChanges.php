@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ScheduleChanges
 {
+    public function __construct(private ScheduleCalculator $calculator, private Notifier $notifier) {}
+
     /**
      * @template T
      *
@@ -23,9 +25,12 @@ class ScheduleChanges
      */
     public function apply(Schedule $schedule, ?User $user, Closure $change): array
     {
-        return DB::transaction(function () use ($schedule, $user, $change) {
+        $newlyLate = [];
+        $done = DB::transaction(function () use ($schedule, $user, $change, &$newlyLate) {
             $locked = Schedule::query()->whereKey($schedule->id)->lockForUpdate()->firstOrFail();
+            $lateBefore = $this->lateDeadlines($locked);
             [$type, $payload, $result] = $change($locked);
+            $newlyLate = array_diff_key($this->lateDeadlines($locked), $lateBefore);
 
             $locked->version++;
             $locked->save();
@@ -40,6 +45,37 @@ class ScheduleChanges
 
             return [$result, $locked->version];
         });
+
+        // Told only once the change is stored: a contractual date that this change made late.
+        foreach ($newlyLate as $late) {
+            $this->notifier->notify($this->notifier->planners($schedule->organization_id), $schedule->project, 'deadline.violated', [
+                'task_id' => $late['id'], 'task_name' => $late['name'], 'days' => $late['days'],
+            ]);
+        }
+
+        return $done;
+    }
+
+    /**
+     * The contractual dates the plan currently misses, as the engine sees it.
+     *
+     * @return array<string, array{id: string, name: string, days: int}>
+     */
+    private function lateDeadlines(Schedule $schedule): array
+    {
+        $names = $schedule->tasks()->where('is_contractual', true)->whereNotNull('start_date')->pluck('name', 'id');
+        if ($names->isEmpty()) {
+            return [];
+        }
+        $result = $this->calculator->calculate($schedule);
+        $late = [];
+        foreach ($result['ok'] ? $result['tasks'] : [] as $task) {
+            if (isset($names[$task['id']]) && ($task['deadlineOverrunDays'] ?? 0) > 0) {
+                $late[$task['id']] = ['id' => $task['id'], 'name' => $names[$task['id']], 'days' => $task['deadlineOverrunDays']];
+            }
+        }
+
+        return $late;
     }
 
     /**

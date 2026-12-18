@@ -1,114 +1,121 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDay, parseDay } from '@takto/scheduling';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { api, ApiError, type ScheduleData, type Task, type Trade } from '../api';
+import { api, type Task, type TaskKind } from '../api';
+import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
-import { errorText, formatDate, t } from '../i18n/de';
-import { isoWeek, linkPath, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
+import { formatDate, t } from '../i18n/de';
+import { linkPath, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { BaselineBar, DeadlineBanner } from './ScheduleTools';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { ReportDialog, reportCounts, useReports } from './ReportDialog';
+import { BaselineBar, DeadlineBanner, mayReport } from './ScheduleTools';
 
-type Zoom = 'day' | 'week' | 'month';
-const DAY_WIDTH: Record<Zoom, number> = { day: 28, week: 12, month: 4 };
-/** Matches --row-h of the UI kit; set on the container so both always agree. */
-const ROW = 36;
-const HEAD = 44;
+/** Matches --row-h, set on the container so rows and bars always agree. */
+const ROW = 40;
+const SIDE = 480;
+const COLUMNS = 'minmax(0, 1fr) 56px 78px 78px 32px';
 const MILESTONE = 9;
-
-/** A pointer drag on a bar. `x`/`y`: pointer position inside the chart, for the rubber band of a link. */
-interface Drag {
-  id: string;
-  mode: 'move' | 'resize' | 'link';
-  originX: number;
-  dx: number;
-  x: number;
-  y: number;
-}
-
-function todayDay(): number {
-  const now = new Date();
-  return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
-}
+/** Rough width of one letter of a bar's label, to decide whether the name fits inside. */
+const LETTER = 6.4;
 
 /**
- * Gantt chart of a schedule. All dates come from the engine on the server; dragging only sends
- * a new start date, duration or link and then reloads.
+ * Gantt chart of a schedule: the list of entries with their dates on the left, one bar per row
+ * on the right. All dates come from the engine on the server; dragging only sends a new start
+ * date, duration or link and then reloads.
  */
-export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void }) {
-  const client = useQueryClient();
-  const key = ['schedule', scheduleId];
-  const schedule = useQuery({
-    queryKey: [...key, baselineId ?? ''],
-    queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}${baselineId ? `?baseline=${baselineId}` : ''}`),
-    // Keeps the plan on screen while another baseline loads.
-    placeholderData: (previous) => previous,
-  });
-  const trades = useQuery({ queryKey: ['trades'], queryFn: () => api<{ trades: Trade[] }>('GET', '/trades') }).data?.trades ?? [];
+export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, userId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void; userId: string }) {
+  const { schedule, trades, error, setError, busy, change } = usePlan(scheduleId, baselineId);
+  const reports = useReports(scheduleId).data ?? [];
   const [zoom, setZoom] = useState<Zoom>('day');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const [linking, setLinking] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const lanes = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'task' | 'links' | 'reports'>('task');
+  const scroller = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
 
-  const reload = () => client.invalidateQueries({ queryKey: key });
-  const run = useMutation({
-    mutationFn: async (action: () => Promise<unknown>) => {
-      await action();
-      await reload();
-    },
-    onMutate: () => setError(null),
-    onError: (e) => {
-      setError(errorText(e instanceof ApiError ? e.code : 'unknown'));
-      void reload();
+  const data = schedule.data;
+  const dayWidth = DAY_WIDTH[zoom];
+  const timeline = data
+    ? timelineFor(
+        data.project.start_date,
+        [...Object.values(data.computed.tasks), ...Object.values(data.baseline?.tasks ?? {})].flatMap((dates) => [dates?.early_start ?? null, dates?.early_finish ?? null]),
+        dayWidth,
+      )
+    : null;
+  const scroll = usePlanScroll(scroller, timeline, SIDE, zoom, setZoom);
+  const dragging = useBarDrag({
+    enabled: canEdit && !busy,
+    dayWidth,
+    area,
+    onDrop: (task, mode, days, target) => {
+      const dates = data?.computed.tasks[task.id];
+      const start = parseDay(dates?.early_start ?? '');
+      const finish = parseDay(dates?.early_finish ?? '');
+      if (!data) return;
+      if (mode === 'link') {
+        if (target) change(() => api('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id: task.id, successor_id: target }));
+      } else if (start !== null && finish !== null) {
+        if (mode === 'move') change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(start + days) }));
+        else {
+          const duration_days = workingDaysBetween(data.calendar, start, finish + days);
+          if (duration_days !== task.duration_days) change(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
+        }
+      }
     },
   });
 
-  if (schedule.isPending) return <p className="tk-muted">{t.common.loading}</p>;
-  if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
+  if (schedule.isPending || !data || !timeline) return schedule.isError ? <ErrorMessage>{t.errors.unknown}</ErrorMessage> : <p className="tk-muted">{t.common.loading}</p>;
 
-  const { tasks, dependencies, computed, calendar, project, baseline, progress } = schedule.data;
-  if (tasks.length === 0) {
-    return (
-      <div className="tk-card">
-        <div className="tk-empty">
-          <h2 className="tk-h">{t.schedule.emptyTitle}</h2>
-          <p>{t.gantt.empty}</p>
-        </div>
-      </div>
-    );
-  }
-
+  const { tasks, dependencies, computed, calendar, baseline, progress } = data;
   // A filter shows its matches even inside collapsed groups.
   const visible = filterTasks(tasks, computed.tasks, filter);
   const rows = buildRows(tasks, visible ? new Set() : collapsed, visible);
   const numbers = new Map(buildRows(tasks).map((row) => [row.task.id, row.number]));
   const rowOf = new Map(rows.map((row, index) => [row.task.id, index]));
   const tradeOf = new Map(trades.map((trade) => [trade.id, trade]));
-  const dayWidth = DAY_WIDTH[zoom];
-  const timeline = timelineFor(project.start_date, [...Object.values(computed.tasks), ...Object.values(baseline?.tasks ?? {})].flatMap((dates) => [dates?.early_start ?? null, dates?.early_finish ?? null]), dayWidth);
+  const counts = reportCounts(reports);
   const width = timeline.days * dayWidth;
   const height = rows.length * ROW;
-  const linkingTask = tasks.find((task) => task.id === linking) ?? null;
+  const openTask = tasks.find((task) => task.id === open) ?? null;
+  const selectedTask = tasks.find((task) => task.id === selected) ?? null;
+  // New entries go into the selected group, or next to the selected entry, or to the top level.
+  const insertParent = selectedTask ? (selectedTask.kind === 'group' ? selectedTask.id : selectedTask.parent_id) : null;
+  const insertGroup = tasks.find((task) => task.id === insertParent) ?? null;
+
+  function show(id: string, which: 'task' | 'links' | 'reports' = 'task') {
+    setError(null);
+    setDialog(which);
+    setOpen(id);
+  }
+
+  function add(kind: TaskKind) {
+    change(async () => {
+      const id = await createTask(scheduleId, kind, insertParent);
+      if (insertParent) setCollapsed((old) => new Set([...old].filter((other) => other !== insertParent)));
+      setSelected(id);
+      show(id);
+    });
+  }
+
+  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'duration_days'>>) => change(() => api('PATCH', `/tasks/${task.id}`, changes));
 
   /** Where a row's bar sits, including what is being dragged right now. */
   function boxOf(task: Task): Box | null {
     const dates = computed.tasks[task.id];
     const row = rowOf.get(task.id);
-    const start = dates?.early_start ? parseDay(dates.early_start) : null;
-    const finish = dates?.early_finish ? parseDay(dates.early_finish) : null;
+    const start = parseDay(dates?.early_start ?? '');
+    const finish = parseDay(dates?.early_finish ?? '');
     if (row === undefined || start === null || finish === null) return null;
-    const snapped = drag && drag.id === task.id && drag.mode !== 'link' ? Math.round(drag.dx / dayWidth) * dayWidth : 0;
     if (task.kind === 'milestone') {
       // Pushed by a predecessor, a milestone marks the end of its day; with its own date, the beginning.
       const pushed = task.start_date !== dates?.early_start && dependencies.some((dependency) => dependency.successor_id === task.id);
-      const center = xOf(timeline, start + (pushed ? 1 : 0)) + snapped;
+      const center = xOf(timeline as NonNullable<typeof timeline>, start + (pushed ? 1 : 0)) + dragging.shift(task.id, 'end');
       return { x1: center - MILESTONE, x2: center + MILESTONE, row };
     }
-    const x1 = xOf(timeline, start) + (drag?.mode === 'move' ? snapped : 0);
-    const x2 = xOf(timeline, finish + 1) + snapped;
+    const x1 = xOf(timeline as NonNullable<typeof timeline>, start) + dragging.shift(task.id, 'start');
+    const x2 = xOf(timeline as NonNullable<typeof timeline>, finish + 1) + dragging.shift(task.id, 'end');
     return { x1, x2: Math.max(x2, x1 + dayWidth), row };
   }
 
@@ -118,67 +125,21 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
     if (box) boxes.set(row.task.id, box);
   }
 
-  function moveTo(task: Task, day: number) {
-    run.mutate(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(day) }));
-  }
-
-  function resizeTo(task: Task, startDay: number, endDay: number) {
-    const duration_days = workingDaysBetween(calendar, startDay, endDay);
-    if (duration_days !== task.duration_days) run.mutate(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
-  }
-
-  function link(predecessor: string, successor: string) {
-    run.mutate(() => api('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id: predecessor, successor_id: successor }));
-  }
-
-  function pointerDown(event: PointerEvent<HTMLElement>, task: Task, mode: Drag['mode']) {
-    if (!canEdit || run.isPending || event.button !== 0) return;
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setSelected(task.id);
-    setDrag({ id: task.id, mode, originX: event.clientX, dx: 0, x: 0, y: 0 });
-  }
-
-  function pointerMove(event: PointerEvent<HTMLElement>) {
-    if (!drag) return;
-    const area = lanes.current?.getBoundingClientRect();
-    setDrag({ ...drag, dx: event.clientX - drag.originX, x: event.clientX - (area?.left ?? 0), y: event.clientY - (area?.top ?? 0) });
-  }
-
-  function pointerUp(event: PointerEvent<HTMLElement>, task: Task) {
-    if (!drag) return;
-    const current = drag;
-    setDrag(null);
-    const dates = computed.tasks[task.id];
-    const start = dates?.early_start ? parseDay(dates.early_start) : null;
-    const finish = dates?.early_finish ? parseDay(dates.early_finish) : null;
-    const delta = Math.round(current.dx / dayWidth);
-    if (current.mode === 'link') {
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-task]')?.dataset.task;
-      if (target && target !== task.id) link(task.id, target);
-    } else if (delta !== 0 && start !== null && finish !== null) {
-      if (current.mode === 'move') moveTo(task, start + delta);
-      else resizeTo(task, start, finish + delta);
-    }
-  }
-
   function keyDown(event: KeyboardEvent<HTMLElement>, task: Task) {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (canEdit) setLinking(task.id);
+      show(task.id);
       return;
     }
-    if (!canEdit || run.isPending || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-    const dates = computed.tasks[task.id];
-    const start = dates?.early_start ? parseDay(dates.early_start) : null;
-    if (start === null) return;
+    const start = parseDay(computed.tasks[task.id]?.early_start ?? '');
+    if (!canEdit || busy || task.kind === 'group' || start === null || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     const step = event.key === 'ArrowRight' ? 1 : -1;
     if (event.shiftKey) {
       const duration_days = (task.duration_days ?? 1) + step;
-      if (task.kind === 'task' && duration_days >= 1) run.mutate(() => api('PATCH', `/tasks/${task.id}`, { duration_days }));
+      if (task.kind === 'task' && duration_days >= 1) update(task, { duration_days });
     } else {
-      moveTo(task, nextWorkingDay(calendar, start, step));
+      change(() => api('PATCH', `/tasks/${task.id}`, { start_date: formatDay(nextWorkingDay(calendar, start, step)) }));
     }
   }
 
@@ -190,109 +151,143 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
     });
   }
 
-  // Scale: months (or years) on top, days / calendar weeks / months below.
-  const top: { x: number; label: string }[] = [];
-  const bottom: { x: number; width: number; label: string }[] = [];
-  for (let day = timeline.firstDay; day < timeline.firstDay + timeline.days; day++) {
-    const date = new Date(day * 86_400_000);
-    const first = day === timeline.firstDay;
-    const monthStart = date.getUTCDate() === 1;
-    const x = xOf(timeline, day);
-    if (zoom === 'month') {
-      if (first || (monthStart && date.getUTCMonth() === 0)) top.push({ x, label: String(date.getUTCFullYear()) });
-      if (monthStart) bottom.push({ x, width: 31 * dayWidth, label: t.gantt.monthsShort[date.getUTCMonth()] });
-    } else {
-      // A label right before the next month's would overlap it.
-      if (monthStart || (first && date.getUTCDate() < 22)) top.push({ x, label: `${t.gantt.months[date.getUTCMonth()]} ${date.getUTCFullYear()}` });
-      if (zoom === 'day') bottom.push({ x, width: dayWidth, label: String(date.getUTCDate()) });
-      else if (date.getUTCDay() === 1) bottom.push({ x, width: 7 * dayWidth, label: t.gantt.week(isoWeek(day)) });
-    }
+  const addButtons = canEdit && (
+    <div className="tk-row">
+      <button className="tk-btn tk-btn--primary" disabled={busy} onClick={() => add('task')}>
+        <Icon name="plus" />
+        {t.schedule.addTask}
+      </button>
+      <button className="tk-btn" disabled={busy} onClick={() => add('group')}>
+        <Icon name="folder" />
+        {t.schedule.addGroup}
+      </button>
+      <button className="tk-btn" disabled={busy} onClick={() => add('milestone')}>
+        <Icon name="diamond" />
+        {t.schedule.addMilestone}
+      </button>
+    </div>
+  );
+
+  const dialogs = openTask && (
+    <>
+      {dialog === 'task' && (
+        <TaskDialog
+          data={data}
+          task={openTask}
+          trades={trades}
+          canEdit={canEdit}
+          busy={busy}
+          error={error}
+          reportCount={counts[openTask.id] ?? 0}
+          change={change}
+          onLinks={() => setDialog('links')}
+          onReports={() => setDialog('reports')}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {dialog === 'links' && (
+        <DependencyDialog task={openTask} tasks={tasks} dependencies={dependencies} numbers={numbers} scheduleId={scheduleId} error={error} busy={busy} run={change} onClose={() => setDialog('task')} />
+      )}
+      {dialog === 'reports' && <ReportDialog scheduleId={scheduleId} task={openTask} canReport={mayReport(data, openTask)} canDelete={data.access.can_plan} userId={userId} onClose={() => setDialog('task')} />}
+    </>
+  );
+
+  if (tasks.length === 0) {
+    return (
+      <div className="tk-card">
+        <ErrorMessage>{error}</ErrorMessage>
+        <div className="tk-empty">
+          <h2 className="tk-h">{t.schedule.emptyTitle}</h2>
+          <p>{canEdit ? t.schedule.emptyText : t.schedule.emptyTextReader}</p>
+          {addButtons}
+        </div>
+      </div>
+    );
   }
 
-  const today = todayDay();
   const usedTrades = trades.filter((trade) => tasks.some((task) => task.trade_id === trade.id));
-  const dragSource = drag?.mode === 'link' ? boxes.get(drag.id) : undefined;
+  const source = dragging.drag?.mode === 'link' ? boxes.get(dragging.drag.id) : undefined;
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
       <div className="tk-row tk-row--between">
-        <div className="tk-seg" role="group" aria-label={t.gantt.zoom}>
-          {(['day', 'week', 'month'] as const).map((option) => (
-            <button key={option} aria-pressed={zoom === option} onClick={() => setZoom(option)}>
-              {t.gantt.zooms[option]}
-            </button>
-          ))}
+        <div className="tk-row">
+          {addButtons}
+          <ZoomControls zoom={zoom} onZoom={setZoom} onToday={scroll.toToday} />
         </div>
-        {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
+        <span className="tk-row">
+          {insertGroup && canEdit && <span className="tk-caption">{t.schedule.insertHint(insertGroup.name)}</span>}
+          {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
+        </span>
       </div>
-      <BaselineBar schedule={schedule.data} onSelect={onBaseline} run={(action) => run.mutate(action)} />
-      <ErrorMessage>{linking ? null : error}</ErrorMessage>
+      <BaselineBar schedule={data} onSelect={onBaseline} run={change} />
+      <ErrorMessage>{open ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
-      <DeadlineBanner schedule={schedule.data} />
+      <DeadlineBanner schedule={data} />
       {rows.length === 0 && <p className="tk-muted">{t.schedule.noMatch}</p>}
-      <div className="tk-gantt" style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }}>
-        <div className="tk-gantt__list">
-          <div className="tk-gantt__head tk-gantt__cols" style={{ gridTemplateColumns: '1fr', height: HEAD }}>
-            <span className="tk-overline">{t.schedule.colName}</span>
-          </div>
-          {rows.map((row) => {
-            const { task } = row;
-            const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
-            const isGroup = task.kind === 'group';
-            return (
-              <div
-                key={task.id}
-                className={'tk-gantt__row tk-gantt__cols' + (isGroup ? ' tk-gantt__row--group' : '')}
-                style={{ gridTemplateColumns: '1fr', paddingLeft: `calc(var(--space-2) + ${row.depth} * var(--space-4))` }}
-                aria-selected={selected === task.id}
-                onClick={() => setSelected(task.id)}
-              >
-                <span className="tk-gantt__name" style={{ ['--c' as string]: trade ? `var(--trade-${trade.color})` : undefined }} title={task.name}>
-                  {isGroup ? (
-                    <button
-                      className="tk-btn tk-btn--icon tk-btn--ghost"
-                      style={{ height: 24, width: 24, flex: 'none' }}
-                      aria-label={`${collapsed.has(task.id) ? t.schedule.expand : t.schedule.collapse}: ${row.number} ${task.name}`}
-                      aria-expanded={!collapsed.has(task.id)}
-                      onClick={() => toggle(task.id)}
-                    >
-                      <Icon name={collapsed.has(task.id) ? 'right' : 'down'} />
-                    </button>
-                  ) : null}
-                  <span className="tk-mono tk-muted">{row.number}</span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.name}</span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="tk-gantt__chart" style={{ overflowX: 'auto' }} data-testid="gantt-chart">
-          <div style={{ width, position: 'relative' }}>
-            <div className="tk-gantt__head tk-gantt__scale" style={{ height: HEAD }}>
-              {top.map((mark) => (
-                <span key={mark.x} className="tk-gantt__week" style={{ left: mark.x, whiteSpace: 'nowrap' }}>
-                  {mark.label}
-                </span>
-              ))}
-              {bottom.map((mark) => (
-                <span key={mark.x} className="tk-gantt__day" style={{ left: mark.x, width: mark.width, overflow: 'hidden' }}>
-                  {mark.label}
-                </span>
-              ))}
+      <div ref={scroller} className={'tk-plan' + (scroll.panning ? ' tk-plan--pan' : '')} style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }} data-testid="gantt-chart">
+        <div className="tk-plan__inner">
+          <div className="tk-plan__side" style={{ width: SIDE }}>
+            <div className="tk-plan__head" style={{ height: HEAD, gridTemplateColumns: COLUMNS }}>
+              <span className="tk-overline">{t.schedule.colName}</span>
+              <span className="tk-overline" title={t.schedule.workdaysLong}>
+                {t.schedule.colDuration}
+              </span>
+              <span className="tk-overline">{t.schedule.colStart}</span>
+              <span className="tk-overline">{t.schedule.colFinish}</span>
+              <span />
             </div>
-            <div ref={lanes} style={{ position: 'relative', height }}>
-              {dayWidth >= 8 &&
-                offRanges(calendar, timeline).map((range) => (
-                  <div
-                    key={range.day}
-                    className={'tk-gantt__off' + (range.holiday ? ' tk-gantt__off--holiday' : '')}
-                    style={{ left: xOf(timeline, range.day), width: range.length * dayWidth }}
-                  />
-                ))}
+            {rows.map((row) => {
+              const { task } = row;
+              const trade = task.trade_id ? tradeOf.get(task.trade_id) : undefined;
+              const isGroup = task.kind === 'group';
+              const dates = computed.tasks[task.id];
+              return (
+                <div key={task.id} className={'tk-plan__row' + (isGroup ? ' tk-plan__row--group' : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                  <span className="tk-gantt__name" style={{ ['--c' as string]: trade ? `var(--trade-${trade.color})` : undefined, paddingLeft: `calc(${row.depth} * var(--space-4))` }} title={task.name}>
+                    {isGroup ? (
+                      <button
+                        className="tk-btn tk-btn--icon tk-btn--ghost"
+                        style={{ height: 24, width: 24, flex: 'none' }}
+                        aria-label={`${collapsed.has(task.id) ? t.schedule.expand : t.schedule.collapse}: ${row.number} ${task.name}`}
+                        aria-expanded={!collapsed.has(task.id)}
+                        onClick={() => toggle(task.id)}
+                      >
+                        <Icon name={collapsed.has(task.id) ? 'right' : 'down'} />
+                      </button>
+                    ) : null}
+                    <span className="tk-mono tk-muted">{row.number}</span>
+                    {canEdit ? (
+                      <CommitInput className="tk-plan__cell" aria-label={`${t.plan.name}: ${row.number}`} value={task.name} required maxLength={255} onCommit={(name) => update(task, { name: name.trim() })} />
+                    ) : (
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.name}</span>
+                    )}
+                  </span>
+                  {task.kind === 'task' && canEdit ? (
+                    <CommitInput className="tk-plan__cell tk-mono" type="number" min={1} max={5000} required aria-label={`${t.plan.duration}: ${row.number} ${task.name}`} value={String(task.duration_days ?? 1)} onCommit={(value) => update(task, { duration_days: Number(value) })} />
+                  ) : (
+                    <span className="tk-mono tk-muted">{task.kind === 'task' ? task.duration_days : ''}</span>
+                  )}
+                  <span className="tk-mono" style={{ fontSize: 12 }}>
+                    {dates?.early_start ? formatDate(dates.early_start) : ''}
+                  </span>
+                  <span className="tk-mono" style={{ fontSize: 12 }}>
+                    {dates?.early_finish && task.kind !== 'milestone' ? formatDate(dates.early_finish) : ''}
+                  </span>
+                  <button className="tk-btn tk-btn--icon tk-btn--ghost" style={{ height: 28, width: 28 }} aria-label={t.plan.edit(task.name)} title={t.plan.edit(task.name)} onClick={() => show(task.id)}>
+                    <Icon name="edit" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="tk-plan__main" style={{ width }} {...scroll.panHandlers}>
+            <TimeScale timeline={timeline} zoom={zoom} />
+            <div ref={area} style={{ position: 'relative', height }}>
+              <Backdrop calendar={calendar} timeline={timeline} />
               {rows.map((row) => (
-                <div key={row.task.id} className="tk-gantt__lane" style={{ background: selected === row.task.id ? 'var(--brand-soft)' : undefined, opacity: selected === row.task.id ? 0.6 : undefined }} />
+                <div key={row.task.id} className={'tk-plan__lane' + (row.task.kind === 'group' ? ' tk-plan__lane--group' : '')} style={{ height: ROW }} aria-selected={selected === row.task.id} />
               ))}
-              {today >= timeline.firstDay && today < timeline.firstDay + timeline.days && <div className="tk-gantt__today" style={{ left: xOf(timeline, today) }} />}
               <svg className="tk-gantt__links" width={width} height={height} aria-hidden="true">
                 {dependencies.map((dependency) => {
                   const from = boxes.get(dependency.predecessor_id);
@@ -307,24 +302,23 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
                     </g>
                   );
                 })}
-                {drag?.mode === 'link' && dragSource && <path d={`M${dragSource.x2} ${dragSource.row * ROW + ROW / 2}L${drag.x} ${drag.y}`} strokeDasharray="4 3" />}
+                {dragging.drag?.mode === 'link' && source && <path d={`M${source.x2} ${source.row * ROW + ROW / 2}L${dragging.drag.x} ${dragging.drag.y}`} strokeDasharray="4 3" />}
               </svg>
               {baseline &&
                 rows.map((row, index) => {
                   // The frozen dates as a thin bar below the current one.
                   const frozen = baseline.tasks[row.task.id];
-                  const start = frozen?.early_start ? parseDay(frozen.early_start) : null;
-                  const finish = frozen?.early_finish ? parseDay(frozen.early_finish) : null;
+                  const start = parseDay(frozen?.early_start ?? '');
+                  const finish = parseDay(frozen?.early_finish ?? '');
                   if (!frozen?.early_start || !frozen.early_finish || start === null || finish === null || row.task.kind === 'group') return null;
                   const left = xOf(timeline, start);
-                  const label = t.baseline.barLabel(row.task.name, formatDate(frozen.early_start), formatDate(frozen.early_finish));
                   return (
                     <div
                       key={row.task.id}
                       className="tk-bar tk-bar--baseline"
                       data-baseline={row.task.id}
-                      style={{ left, width: row.task.kind === 'milestone' ? 6 : Math.max(xOf(timeline, finish + 1) - left, 4), top: index * ROW + 30, marginLeft: row.task.kind === 'milestone' ? -3 : 0 }}
-                      title={label}
+                      style={{ left, width: row.task.kind === 'milestone' ? 6 : Math.max(xOf(timeline, finish + 1) - left, 4), top: index * ROW + 33, marginLeft: row.task.kind === 'milestone' ? -3 : 0 }}
+                      title={t.baseline.barLabel(row.task.name, formatDate(frozen.early_start), formatDate(frozen.early_finish))}
                     />
                   );
                 })}
@@ -337,45 +331,37 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
                 const top = box.row * ROW;
                 const color = trade ? `var(--trade-${trade.color})` : 'var(--ink-muted)';
                 const editable = canEdit && task.kind !== 'group';
-                const handlers = editable
-                  ? {
-                      onPointerMove: pointerMove,
-                      onPointerUp: (event: PointerEvent<HTMLElement>) => pointerUp(event, task),
-                      onPointerCancel: () => setDrag(null),
-                    }
-                  : {};
+                const isSelected = selected === task.id;
+                const isTarget = dragging.drag?.target === task.id;
                 const common = {
                   'data-task': task.kind === 'group' ? undefined : task.id,
                   tabIndex: 0,
                   role: 'button' as const,
                   onClick: () => setSelected(task.id),
-                  onDoubleClick: () => editable && setLinking(task.id),
-                  onKeyDown: (event: KeyboardEvent<HTMLElement>) => task.kind !== 'group' && keyDown(event, task),
-                  ...handlers,
+                  onDoubleClick: () => show(task.id),
+                  onKeyDown: (event: KeyboardEvent<HTMLElement>) => keyDown(event, task),
+                  onPointerDown: (event: PointerEvent<HTMLElement>) => (editable ? dragging.begin(event, task, 'move') : event.stopPropagation()),
+                  ...(editable ? dragging.handlers(task) : {}),
                 };
 
                 if (task.kind === 'milestone') {
                   const center = (box.x1 + box.x2) / 2;
                   const overrun = dates.deadline_overrun_days ?? 0;
-                  const contractDay = overrun > 0 && task.start_date ? parseDay(task.start_date) : null;
+                  const contractDay = overrun > 0 ? parseDay(task.start_date ?? '') : null;
+                  const label = t.gantt.milestoneLabel(task.name, formatDate(dates.early_start)) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '');
                   return (
                     <div key={task.id}>
                       {contractDay !== null && task.start_date && (
-                        <div
-                          className="tk-gantt__deadline"
-                          style={{ left: xOf(timeline, contractDay), top, width: Math.max(0, center - xOf(timeline, contractDay)) }}
-                          title={t.deadline.marker(task.name, formatDate(task.start_date))}
-                        />
+                        <div className="tk-gantt__deadline" style={{ left: xOf(timeline, contractDay), top, width: Math.max(0, center - xOf(timeline, contractDay)) }} title={t.deadline.marker(task.name, formatDate(task.start_date))} />
                       )}
                       <div
                         {...common}
-                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (selected === task.id ? ' tk-bar--selected' : '')}
-                        style={{ left: center, top: top + 9, cursor: editable ? 'grab' : undefined, touchAction: 'none', background: trade ? color : undefined }}
-                        aria-label={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start)) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '')}
-                        title={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start)) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '')}
-                        onPointerDown={(event) => pointerDown(event, task, 'move')}
+                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
+                        style={{ left: center, top: top + 11, cursor: editable ? 'grab' : undefined, touchAction: 'none', background: trade ? color : undefined }}
+                        aria-label={label}
+                        title={label}
                       />
-                      <span className="tk-ms__label" style={{ left: box.x2 + 8, top: top + 10 }}>
+                      <span className="tk-ms__label" style={{ left: box.x2 + 8, top: top + 12, pointerEvents: 'none' }}>
                         {task.name}
                         {overrun > 0 && <span style={{ color: 'var(--danger)' }}> · {t.deadline.late(overrun)}</span>}
                       </span>
@@ -385,54 +371,27 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
 
                 const label = t.gantt.barLabel(task.name, formatDate(dates.early_start), formatDate(dates.early_finish));
                 if (task.kind === 'group') {
-                  return (
-                    <div
-                      key={task.id}
-                      {...common}
-                      className="tk-bar tk-bar--group"
-                      style={{ left: box.x1, width: box.x2 - box.x1, top: top + 13 }}
-                      aria-label={label}
-                      title={label}
-                    />
-                  );
+                  return <div key={task.id} {...common} className="tk-bar tk-bar--group" style={{ left: box.x1, width: box.x2 - box.x1, top: top + 15 }} aria-label={label} title={label} />;
                 }
+                const barWidth = box.x2 - box.x1;
+                const fits = barWidth >= task.name.length * LETTER + 12;
+                const done = progress[task.id] ?? 0;
                 return (
                   <div
                     key={task.id}
                     {...common}
-                    className={'tk-bar' + (dates.critical ? ' tk-bar--critical' : '') + (selected === task.id ? ' tk-bar--selected' : '')}
-                    style={{ left: box.x1, width: box.x2 - box.x1, top: top + 7, ['--c' as string]: color, cursor: editable ? 'grab' : undefined, touchAction: 'none', overflow: 'visible' }}
+                    className={'tk-bar tk-bar--over' + (dates.critical ? ' tk-bar--critical' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
+                    style={{ left: box.x1, width: barWidth, top: top + 9, ['--c' as string]: color, cursor: editable ? 'grab' : undefined, touchAction: 'none' }}
                     aria-label={label}
-                    title={label + (trade ? ` · ${trade.name}` : '') + ` · ${progress[task.id] ?? 0} %`}
-                    onPointerDown={(event) => pointerDown(event, task, 'move')}
+                    title={label + (trade ? ` · ${trade.name}` : '') + ` · ${done} %`}
                   >
-                    {(progress[task.id] ?? 0) > 0 && <i className="tk-bar__fill" style={{ width: `${progress[task.id]}%`, borderRadius: 'inherit', pointerEvents: 'none' }} />}
-                    <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'none' }}>{dayWidth >= 8 ? task.name : ''}</span>
+                    {done > 0 && <i className="tk-bar__fill" style={{ width: `${done}%`, borderRadius: 'inherit', pointerEvents: 'none' }} />}
+                    {fits ? <span className="tk-bar__text">{task.name}</span> : <span className="tk-bar__after">{task.name}</span>}
                     {/* The handles capture the pointer; move and release bubble to the bar's handlers. */}
                     {editable && (
                       <>
-                        <span
-                          data-handle="resize"
-                          style={{ position: 'absolute', top: 0, right: 0, width: 8, height: '100%', cursor: 'ew-resize' }}
-                          onPointerDown={(event) => pointerDown(event, task, 'resize')}
-                        />
-                        <span
-                          data-handle="link"
-                          title={t.gantt.linkFrom(task.name)}
-                          style={{
-                            position: 'absolute',
-                            top: 5,
-                            right: -16,
-                            width: 12,
-                            height: 12,
-                            borderRadius: '50%',
-                            background: 'var(--surface)',
-                            border: '2px solid var(--ink-muted)',
-                            cursor: 'crosshair',
-                            display: selected === task.id ? 'block' : 'none',
-                          }}
-                          onPointerDown={(event) => pointerDown(event, task, 'link')}
-                        />
+                        <span className="tk-bar__grip" data-handle="resize" onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
+                        <span className="tk-bar__link" data-handle="link" title={t.gantt.linkFrom(task.name)} onPointerDown={(event) => dragging.begin(event, task, 'link')} />
                       </>
                     )}
                   </div>
@@ -468,23 +427,12 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: {
           {t.gantt.legendHoliday}
         </span>
       </div>
-      {canEdit && <p className="tk-caption" style={{ margin: 0 }}>{t.gantt.help}</p>}
-      {linkingTask && (
-        <DependencyDialog
-          task={linkingTask}
-          tasks={tasks}
-          dependencies={dependencies}
-          numbers={numbers}
-          scheduleId={scheduleId}
-          error={error}
-          busy={run.isPending}
-          run={(action) => run.mutate(action)}
-          onClose={() => {
-            setLinking(null);
-            setError(null);
-          }}
-        />
+      {canEdit && (
+        <p className="tk-caption" style={{ margin: 0 }}>
+          {t.gantt.help}
+        </p>
       )}
+      {dialogs}
     </div>
   );
 }

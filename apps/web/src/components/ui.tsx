@@ -28,6 +28,10 @@ const paths = {
   trade: 'M4 20l9-9M11 5l3-2 7 7-2 3zM13 11l-2-2',
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
+  camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 17a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z',
+  ticket: 'M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z',
+  left: 'M15 6l-6 6 6 6',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {
