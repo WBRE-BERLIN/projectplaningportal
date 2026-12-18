@@ -10,6 +10,7 @@ import { Gantt } from './Gantt';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
 import { ExportButtons, FilterBar } from './ScheduleTools';
+import { ShareDialog } from './ShareDialog';
 
 export function ProjectPage({ session }: { session: Session }) {
   const { projectId = '', scheduleId } = useParams();
@@ -24,6 +25,9 @@ export function ProjectPage({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   // Kept here so the filter stays when switching between table and Gantt.
   const [filter, setFilter] = useState<TaskFilter>(NO_FILTER);
+  // The baseline to compare with; null: the newest.
+  const [baselineId, setBaselineId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
   const refresh = () =>
@@ -113,6 +117,10 @@ export function ProjectPage({ session }: { session: Session }) {
           </button>
           {rights.canPlan && (
             <>
+              <button className="tk-btn" onClick={() => setSharing(true)}>
+                <Icon name="user" />
+                {t.share.open}
+              </button>
               <button className="tk-btn" onClick={() => setEditing(true)}>
                 <Icon name="edit" />
                 {t.projects.edit}
@@ -128,7 +136,7 @@ export function ProjectPage({ session }: { session: Session }) {
       <div className="tk-row tk-row--between" style={{ borderBottom: '1px solid var(--line)', alignItems: 'flex-end' }}>
         <nav className="tk-tabs" style={{ borderBottom: 0 }}>
           {p.schedules.map((s) => (
-            <Link key={s.id} to={`/projekte/${p.id}/${s.id}${view === 'gantt' ? '?ansicht=gantt' : ''}`} aria-current={s.id === current.id ? 'page' : undefined}>
+            <Link key={s.id} onClick={() => setBaselineId(null)} to={`/projekte/${p.id}/${s.id}${view === 'gantt' ? '?ansicht=gantt' : ''}`} aria-current={s.id === current.id ? 'page' : undefined}>
               {s.name}
             </Link>
           ))}
@@ -168,11 +176,12 @@ export function ProjectPage({ session }: { session: Session }) {
         <ExportButtons scheduleId={current.id} />
       </div>
       {view === 'gantt' ? (
-        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} />
+        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
       ) : (
-        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} />
+        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
       )}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
+      {sharing && <ShareDialog project={p} onClose={() => setSharing(false)} />}
       {editing && (
         <ProjectDialog
           project={p}

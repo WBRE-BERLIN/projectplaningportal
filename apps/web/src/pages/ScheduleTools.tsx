@@ -79,3 +79,85 @@ export function DeadlineBanner({ schedule }: { schedule: ScheduleData }) {
     </div>
   );
 }
+
+/** Compares the end of an entry with its baseline. Renders nothing without a comparison. */
+export function VarianceBadge({ days, baselineFinish }: { days: number | null | undefined; baselineFinish: string | null | undefined }) {
+  if (days === null || days === undefined) return <span className="tk-muted">–</span>;
+  const date = baselineFinish ? formatDate(baselineFinish) : '';
+  if (days === 0) return <span className="tk-badge tk-badge--ok">{t.baseline.onPlan}</span>;
+  return days > 0 ? (
+    <span className="tk-badge tk-badge--danger" title={t.baseline.laterHint(days, date)}>
+      {t.baseline.later(days)}
+    </span>
+  ) : (
+    <span className="tk-badge tk-badge--info" title={t.baseline.earlierHint(-days, date)}>
+      {t.baseline.earlier(-days)}
+    </span>
+  );
+}
+
+/**
+ * Chooses the baseline to compare with; planners freeze a new one or delete the chosen one.
+ * `run` performs a change and reloads the schedule.
+ */
+export function BaselineBar({ schedule, onSelect, run }: { schedule: ScheduleData; onSelect: (id: string | null) => void; run: (action: () => Promise<unknown>) => void }) {
+  const { baseline, baselines, access } = schedule;
+  if (baselines.length === 0 && !access.can_plan) return null;
+  const variance = baseline?.finish_variance_days;
+
+  function freeze() {
+    const name = window.prompt(t.baseline.namePrompt, t.baseline.defaultName(formatDate(new Date().toISOString().slice(0, 10))))?.trim();
+    if (!name) return;
+    run(async () => {
+      await api('POST', `/schedules/${schedule.id}/baselines`, { name });
+      // Show the new one, which is the newest.
+      onSelect(null);
+    });
+  }
+
+  function remove() {
+    if (!baseline || !window.confirm(t.baseline.confirmDelete(baseline.name))) return;
+    run(async () => {
+      await api('DELETE', `/baselines/${baseline.id}`);
+      onSelect(null);
+    });
+  }
+
+  return (
+    <div className="tk-row">
+      {baseline && (
+        <>
+          <select className="tk-input" style={{ width: 'auto' }} aria-label={t.baseline.label} value={baseline.id} onChange={(e) => onSelect(e.target.value)}>
+            {baselines.map((option) => (
+              <option key={option.id} value={option.id}>
+                {t.baseline.option(option.name, formatDate(option.created_at))}
+              </option>
+            ))}
+          </select>
+          {variance !== null && variance !== undefined && (
+            <span className={'tk-badge ' + (variance > 0 ? 'tk-badge--danger' : variance < 0 ? 'tk-badge--info' : 'tk-badge--ok')}>
+              {variance > 0 ? t.baseline.finishLater(variance) : variance < 0 ? t.baseline.finishEarlier(-variance) : t.baseline.finishOnPlan}
+            </span>
+          )}
+          {access.can_plan && (
+            <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.baseline.delete} title={t.baseline.delete} onClick={remove}>
+              <Icon name="trash" />
+            </button>
+          )}
+        </>
+      )}
+      {access.can_plan && (
+        <button className="tk-btn" title={t.baseline.freezeHint} onClick={freeze}>
+          <Icon name="clock" />
+          {t.baseline.freeze}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Whether the signed-in member may report progress on this task. */
+export function mayReport(schedule: ScheduleData, task: { kind: string; trade_id: string | null }): boolean {
+  const { scope, trade_id } = schedule.access.progress;
+  return task.kind !== 'group' && (scope === 'all' || (scope === 'trade' && task.trade_id === trade_id));
+}

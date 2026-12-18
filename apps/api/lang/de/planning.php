@@ -6,7 +6,7 @@ return [
     // Labels in exported files.
     'export' => [
         'sheet' => 'Terminplan',
-        'columns' => ['number' => 'Nr.', 'name' => 'Bezeichnung', 'kind' => 'Art', 'trade' => 'Gewerk', 'start' => 'Start', 'finish' => 'Ende', 'duration' => 'Dauer (AT)', 'total_float' => 'Gesamtpuffer (AT)', 'free_float' => 'Freier Puffer (AT)', 'critical' => 'Kritisch', 'predecessors' => 'Vorgänger', 'contract_date' => 'Vertragstermin', 'overrun' => 'Verzug (AT)'],
+        'columns' => ['number' => 'Nr.', 'name' => 'Bezeichnung', 'kind' => 'Art', 'trade' => 'Gewerk', 'start' => 'Start', 'finish' => 'Ende', 'duration' => 'Dauer (AT)', 'total_float' => 'Gesamtpuffer (AT)', 'free_float' => 'Freier Puffer (AT)', 'critical' => 'Kritisch', 'predecessors' => 'Vorgänger', 'contract_date' => 'Vertragstermin', 'overrun' => 'Verzug (AT)', 'progress' => 'Fortschritt (%)'],
         'kinds' => ['task' => 'Vorgang', 'group' => 'Sammelvorgang', 'milestone' => 'Meilenstein'],
         'types' => ['FS' => 'EA', 'SS' => 'AA', 'FF' => 'EE', 'SF' => 'AE'],
         'yes' => 'ja',

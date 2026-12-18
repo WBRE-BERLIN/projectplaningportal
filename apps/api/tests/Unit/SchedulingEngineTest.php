@@ -53,6 +53,19 @@ class SchedulingEngineTest extends TestCase
         $this->assertSame($expected, Holidays::of($region, $year));
     }
 
+    public function test_working_day_difference_matches_the_shared_cases(): void
+    {
+        $cases = json_decode((string) file_get_contents(self::FIXTURES.'/variance/cases.json'), true, flags: JSON_THROW_ON_ERROR)['cases'];
+        $this->assertGreaterThanOrEqual(10, count($cases));
+        foreach ($cases as $case) {
+            $this->assertSame($case['expected'], WorkCalendar::difference($case['calendar'], $case['from'], $case['to']), $case['name']);
+            $this->assertSame(-$case['expected'], WorkCalendar::difference($case['calendar'], $case['to'], $case['from']), $case['name'].' reversed');
+        }
+
+        $this->expectExceptionMessage('invalid_date');
+        WorkCalendar::difference(['workingWeekdays' => [1], 'nonWorkingDates' => []], '2027-02-30', '2027-03-01');
+    }
+
     public function test_calendar_closes_on_holidays_of_the_region_across_years(): void
     {
         $calendar = new WorkCalendar(['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => [], 'holidayRegion' => 'DE-BE'], WorkCalendar::parseDay('2027-12-23'));

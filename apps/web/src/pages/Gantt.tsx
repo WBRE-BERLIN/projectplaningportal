@@ -7,7 +7,7 @@ import { errorText, formatDate, t } from '../i18n/de';
 import { isoWeek, linkPath, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { DeadlineBanner } from './ScheduleTools';
+import { BaselineBar, DeadlineBanner } from './ScheduleTools';
 
 type Zoom = 'day' | 'week' | 'month';
 const DAY_WIDTH: Record<Zoom, number> = { day: 28, week: 12, month: 4 };
@@ -35,10 +35,15 @@ function todayDay(): number {
  * Gantt chart of a schedule. All dates come from the engine on the server; dragging only sends
  * a new start date, duration or link and then reloads.
  */
-export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; canEdit: boolean; filter: TaskFilter }) {
+export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void }) {
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
-  const schedule = useQuery({ queryKey: key, queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}`) });
+  const schedule = useQuery({
+    queryKey: [...key, baselineId ?? ''],
+    queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}${baselineId ? `?baseline=${baselineId}` : ''}`),
+    // Keeps the plan on screen while another baseline loads.
+    placeholderData: (previous) => previous,
+  });
   const trades = useQuery({ queryKey: ['trades'], queryFn: () => api<{ trades: Trade[] }>('GET', '/trades') }).data?.trades ?? [];
   const [zoom, setZoom] = useState<Zoom>('day');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -64,7 +69,7 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
   if (schedule.isPending) return <p className="tk-muted">{t.common.loading}</p>;
   if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
 
-  const { tasks, dependencies, computed, calendar, project } = schedule.data;
+  const { tasks, dependencies, computed, calendar, project, baseline, progress } = schedule.data;
   if (tasks.length === 0) {
     return (
       <div className="tk-card">
@@ -83,7 +88,7 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
   const rowOf = new Map(rows.map((row, index) => [row.task.id, index]));
   const tradeOf = new Map(trades.map((trade) => [trade.id, trade]));
   const dayWidth = DAY_WIDTH[zoom];
-  const timeline = timelineFor(project.start_date, Object.values(computed.tasks).flatMap((dates) => [dates.early_start, dates.early_finish]), dayWidth);
+  const timeline = timelineFor(project.start_date, [...Object.values(computed.tasks), ...Object.values(baseline?.tasks ?? {})].flatMap((dates) => [dates?.early_start ?? null, dates?.early_finish ?? null]), dayWidth);
   const width = timeline.days * dayWidth;
   const height = rows.length * ROW;
   const linkingTask = tasks.find((task) => task.id === linking) ?? null;
@@ -220,6 +225,7 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
         </div>
         {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
       </div>
+      <BaselineBar schedule={schedule.data} onSelect={onBaseline} run={(action) => run.mutate(action)} />
       <ErrorMessage>{linking ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <DeadlineBanner schedule={schedule.data} />
@@ -303,6 +309,25 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
                 })}
                 {drag?.mode === 'link' && dragSource && <path d={`M${dragSource.x2} ${dragSource.row * ROW + ROW / 2}L${drag.x} ${drag.y}`} strokeDasharray="4 3" />}
               </svg>
+              {baseline &&
+                rows.map((row, index) => {
+                  // The frozen dates as a thin bar below the current one.
+                  const frozen = baseline.tasks[row.task.id];
+                  const start = frozen?.early_start ? parseDay(frozen.early_start) : null;
+                  const finish = frozen?.early_finish ? parseDay(frozen.early_finish) : null;
+                  if (!frozen?.early_start || !frozen.early_finish || start === null || finish === null || row.task.kind === 'group') return null;
+                  const left = xOf(timeline, start);
+                  const label = t.baseline.barLabel(row.task.name, formatDate(frozen.early_start), formatDate(frozen.early_finish));
+                  return (
+                    <div
+                      key={row.task.id}
+                      className="tk-bar tk-bar--baseline"
+                      data-baseline={row.task.id}
+                      style={{ left, width: row.task.kind === 'milestone' ? 6 : Math.max(xOf(timeline, finish + 1) - left, 4), top: index * ROW + 30, marginLeft: row.task.kind === 'milestone' ? -3 : 0 }}
+                      title={label}
+                    />
+                  );
+                })}
               {rows.map((row) => {
                 const { task } = row;
                 const box = boxes.get(task.id);
@@ -378,9 +403,10 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
                     className={'tk-bar' + (dates.critical ? ' tk-bar--critical' : '') + (selected === task.id ? ' tk-bar--selected' : '')}
                     style={{ left: box.x1, width: box.x2 - box.x1, top: top + 7, ['--c' as string]: color, cursor: editable ? 'grab' : undefined, touchAction: 'none', overflow: 'visible' }}
                     aria-label={label}
-                    title={label + (trade ? ` · ${trade.name}` : '')}
+                    title={label + (trade ? ` · ${trade.name}` : '') + ` · ${progress[task.id] ?? 0} %`}
                     onPointerDown={(event) => pointerDown(event, task, 'move')}
                   >
+                    {(progress[task.id] ?? 0) > 0 && <i className="tk-bar__fill" style={{ width: `${progress[task.id]}%`, borderRadius: 'inherit', pointerEvents: 'none' }} />}
                     <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'none' }}>{dayWidth >= 8 ? task.name : ''}</span>
                     {/* The handles capture the pointer; move and release bubble to the bar's handlers. */}
                     {editable && (
@@ -423,6 +449,12 @@ export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; can
             {trade.name}
           </span>
         ))}
+        {baseline && (
+          <span>
+            <i style={{ ['--c' as string]: 'var(--baseline)', height: 4 }} />
+            {t.baseline.legend}
+          </span>
+        )}
         <span>
           <i style={{ ['--c' as string]: 'var(--critical)' }} />
           {t.gantt.legendCritical}

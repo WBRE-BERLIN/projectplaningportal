@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'trade_id'])]
+#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'trade_id', 'progress_percent'])]
 class Task extends Model
 {
     use HasUuids, SoftDeletes;
@@ -26,12 +26,13 @@ class Task extends Model
             'duration_days' => $this->duration_days,
             'is_contractual' => $this->is_contractual,
             'trade_id' => $this->trade_id,
+            'progress_percent' => $this->progress_percent,
         ];
     }
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['kind' => TaskKind::class, 'position' => 'integer', 'duration_days' => 'integer', 'is_contractual' => 'boolean'];
+        return ['kind' => TaskKind::class, 'position' => 'integer', 'duration_days' => 'integer', 'is_contractual' => 'boolean', 'progress_percent' => 'integer'];
     }
 }

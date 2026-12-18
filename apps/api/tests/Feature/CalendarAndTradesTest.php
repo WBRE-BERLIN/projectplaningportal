@@ -162,7 +162,9 @@ class CalendarAndTradesTest extends TestCase
         $this->patchJson("/api/trades/$first", ['color' => 2])->assertForbidden();
         $this->deleteJson("/api/trades/$first")->assertForbidden();
 
-        $this->actingAs($this->member(Role::Trade, external: true))->getJson('/api/trades')->assertForbidden();
+        // External members read the trades (names and colours of a shared plan) but never change them.
+        $this->actingAs($this->member(Role::Planner, external: true))->getJson('/api/trades')->assertOk()->assertJsonCount(3, 'trades');
+        $this->postJson('/api/trades', ['name' => 'Maler'])->assertForbidden();
     }
 
     public function test_trades_of_another_organization_are_out_of_reach(): void

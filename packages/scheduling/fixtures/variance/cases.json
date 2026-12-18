@@ -1,0 +1,15 @@
+{
+  "description": "workingDayDifference: how many working days `to` lies after `from` (negative: before). Counts the working days d with from < d <= to. Hand-calculated; May 2027 starts on a Saturday, 2027-05-06 is Ascension Day.",
+  "cases": [
+    { "name": "same day", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-03", "to": "2027-05-03", "expected": 0 },
+    { "name": "Monday to Friday", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-03", "to": "2027-05-07", "expected": 4 },
+    { "name": "over a weekend", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-07", "to": "2027-05-10", "expected": 1 },
+    { "name": "Friday to Saturday", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-07", "to": "2027-05-08", "expected": 0 },
+    { "name": "Saturday to Monday", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-08", "to": "2027-05-10", "expected": 1 },
+    { "name": "one day earlier over a weekend", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-10", "to": "2027-05-07", "expected": -1 },
+    { "name": "two weeks earlier", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [] }, "from": "2027-05-14", "to": "2027-05-03", "expected": -9 },
+    { "name": "public holiday of the region", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": [], "holidayRegion": "DE-BE" }, "from": "2027-05-05", "to": "2027-05-07", "expected": 1 },
+    { "name": "closed day of the project", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5], "nonWorkingDates": ["2027-05-04"] }, "from": "2027-05-03", "to": "2027-05-05", "expected": 1 },
+    { "name": "six-day week", "calendar": { "workingWeekdays": [1, 2, 3, 4, 5, 6], "nonWorkingDates": [] }, "from": "2027-05-07", "to": "2027-05-10", "expected": 2 }
+  ]
+}

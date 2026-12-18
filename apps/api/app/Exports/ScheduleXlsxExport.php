@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Support\ProgressRollup;
 use DateTimeImmutable;
 use DateTimeZone;
 use OpenSpout\Common\Entity\Cell;
@@ -23,7 +24,7 @@ final class ScheduleXlsxExport
 
         $options = new Options(tempFolder: $directory);
         // Widths in characters, in the order of the columns below.
-        foreach ([8, 44, 16, 18, 12, 12, 11, 17, 17, 10, 22, 15, 12] as $index => $width) {
+        foreach ([8, 44, 16, 18, 12, 12, 11, 17, 17, 10, 22, 15, 12, 15] as $index => $width) {
             $options->setColumnWidth($width, $index + 1);
         }
         $writer = new Writer($options);
@@ -39,6 +40,7 @@ final class ScheduleXlsxExport
             ? Cell::fromValue('')
             : new Cell\DateTimeCell(new DateTimeImmutable($value, new DateTimeZone('UTC')), $dateStyle);
 
+        $progress = ProgressRollup::of(collect($data->rows)->pluck('task'));
         foreach ($data->rows as $row) {
             $task = $row['task'];
             $dates = $row['dates'];
@@ -58,6 +60,7 @@ final class ScheduleXlsxExport
                 Cell::fromValue($row['predecessors']),
                 $date($task->is_contractual ? $task->start_date : null),
                 Cell::fromValue($dates['deadlineOverrunDays'] ?? ''),
+                Cell::fromValue($progress[$task->id] ?? 0),
             ]));
         }
         $writer->close();

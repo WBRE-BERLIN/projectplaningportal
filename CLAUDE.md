@@ -119,12 +119,16 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Zyklen in Abhängigkeiten werden erkannt und abgelehnt, nicht stillschweigend aufgelöst.
 - Gesetzliche Feiertage je Bundesland berechnet die Engine selbst (`holidayRegion` im Kalender, Fixtures in `fixtures/holidays`); arbeitsfreie Zeiten eines Projekts kommen als `nonWorkingDates` hinein.
 - Ein Vertragstermin (`deadline`, in der Datenbank: Meilenstein mit `is_contractual` und eigenem Datum) verschiebt nichts. Er begrenzt die späten Termine; der Gesamtpuffer davor kann negativ werden, `deadlineOverrunDays` nennt die Verspätung. Kritisch ist, was keinen Puffer hat (≤ 0).
+- Abweichungen in Arbeitstagen (Soll-Ist gegen einen Basisplan) rechnet `workingDayDifference` der Engine (PHP: `WorkCalendar::difference`), Testfälle in `fixtures/variance`.
 - Jede Änderung an der Engine braucht Unit-Tests mit festen Beispielnetzplänen (Golden Tests).
 
 ### Daten und Historie
 - Änderungen an Plänen werden als Ereignisse protokolliert (`ScheduleEvent`), damit Audit-Log, Zeitreise und Soll-Ist möglich sind.
 - Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
+- Ein Basisplan (`baselines`) friert die berechneten Termine eines Terminplans ein und wird nie nachträglich geändert.
+- Interne Mitglieder sehen alle Projekte der Organisation. Externe sehen nur Projekte mit einer Freigabe (`project_access`); alles andere ist für sie „nicht gefunden“. Was sie dort dürfen, bestimmt ihre Rolle; planen (Projekte, Kalender, Gewerke, Basispläne, Freigaben) dürfen Externe nie. Die Prüfung liegt im Trait `ScopesToOrganization`.
+- Fortschritt meldet, wer Vorgänge bearbeiten darf, sowie ein externes Mitglied mit Rolle „Gewerk“ für das Gewerk seiner Freigabe (`PATCH /api/tasks/{id}/progress`).
 
 ### Anmeldung und Mandanten
 - Ein Microsoft-Konto wird nur über Mandanten-ID + Objekt-ID (`tid`/`oid`) erkannt, **nie über die E-Mail-Adresse** einem bestehenden Konto zugeordnet.

@@ -61,4 +61,5 @@ in TypeScript und PHP: Endtermine, Gesamt- und freier Puffer, kritischer Pfad, Z
 als Arbeitstage. Arbeitskalender je Projekt (Feiertage je Bundesland, Arbeitstage, arbeitsfreie Zeiten), Gewerke mit Farben
 und die Gantt-Ansicht (verschieben, Dauer ziehen, verknüpfen). Export als PDF (Gantt) und Excel, Vertragstermine mit Warnung,
 Filter nach Gewerk, Bezeichnung und kritischem Pfad, „Passwort vergessen“. Damit ist Phase 1 vollständig.
-Noch nicht vorhanden: Freigabe von Projekten für Externe und alles ab Phase 2. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).
+Aus Phase 2: Basispläne mit Soll-Ist-Vergleich, Fortschritt je Vorgang, Freigabe von Projekten für Externe.
+Noch nicht vorhanden: Statusmeldungen, Tickets, Live-Zusammenarbeit, Benachrichtigungen, Offline-Modus. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).

@@ -6,7 +6,7 @@ return [
     // Labels in exported files.
     'export' => [
         'sheet' => 'Schedule',
-        'columns' => ['number' => 'No.', 'name' => 'Name', 'kind' => 'Kind', 'trade' => 'Trade', 'start' => 'Start', 'finish' => 'Finish', 'duration' => 'Duration (WD)', 'total_float' => 'Total float (WD)', 'free_float' => 'Free float (WD)', 'critical' => 'Critical', 'predecessors' => 'Predecessors', 'contract_date' => 'Contractual date', 'overrun' => 'Overrun (WD)'],
+        'columns' => ['number' => 'No.', 'name' => 'Name', 'kind' => 'Kind', 'trade' => 'Trade', 'start' => 'Start', 'finish' => 'Finish', 'duration' => 'Duration (WD)', 'total_float' => 'Total float (WD)', 'free_float' => 'Free float (WD)', 'critical' => 'Critical', 'predecessors' => 'Predecessors', 'contract_date' => 'Contractual date', 'overrun' => 'Overrun (WD)', 'progress' => 'Progress (%)'],
         'kinds' => ['task' => 'Task', 'group' => 'Group', 'milestone' => 'Milestone'],
         'types' => ['FS' => 'FS', 'SS' => 'SS', 'FF' => 'FF', 'SF' => 'SF'],
         'yes' => 'yes',

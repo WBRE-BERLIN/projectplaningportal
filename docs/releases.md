@@ -21,29 +21,29 @@ Regeln:
 | 0.3 | Preetz | Terminberechnung: Abhängigkeiten (EA, AA, EE, AE mit Versatz), Endtermine, Puffer, kritischer Pfad |
 | 0.4 | Marcelinho | Arbeitskalender (Feiertage je Bundesland, Arbeitstage, arbeitsfreie Zeiten), Gewerke mit Farben, Gantt-Ansicht mit Verschieben, Dauer ziehen und Verknüpfen |
 | 0.5 | Friedrich | Export als PDF (Gantt, A3/A4) und Excel, Vertragstermine mit Warnung und negativem Puffer, Filter nach Gewerk, Bezeichnung und kritischem Pfad, „Passwort vergessen“ – schließt Phase 1 ab |
+| 0.6 | Dárdai | Basispläne mit Soll-Ist-Vergleich, Fortschritt je Vorgang (in Sammelvorgängen nach Dauer gewichtet), Freigabe von Projekten für Externe; Gewerke melden Fortschritt für ihre Vorgänge – Beginn von Phase 2 |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Dárdai (Pál Dárdai)
-2. Király (Gábor Király)
-3. Zecke (Andreas „Zecke“ Neuendorf)
-4. Kruse (Axel Kruse)
-5. van Burik (Dick van Burik)
-6. Šimunić (Josip Šimunić)
-7. Pantelić (Marko Pantelić)
-8. Kovač (Niko Kovač)
-9. Deisler (Sebastian Deisler)
-10. Rekdal (Kjetil Rekdal)
-11. Sverrisson (Eyjólfur Sverrisson)
-12. Horr (Lorenz Horr)
-13. Kliemann (Uwe Kliemann)
-14. Sidka (Wolfgang Sidka)
-15. Granitza (Karl-Heinz Granitza)
-16. Brück (Holger Brück)
-17. Nigbur (Norbert Nigbur)
+1. Király (Gábor Király)
+2. Zecke (Andreas „Zecke“ Neuendorf)
+3. Kruse (Axel Kruse)
+4. van Burik (Dick van Burik)
+5. Šimunić (Josip Šimunić)
+6. Pantelić (Marko Pantelić)
+7. Kovač (Niko Kovač)
+8. Deisler (Sebastian Deisler)
+9. Rekdal (Kjetil Rekdal)
+10. Sverrisson (Eyjólfur Sverrisson)
+11. Horr (Lorenz Horr)
+12. Kliemann (Uwe Kliemann)
+13. Sidka (Wolfgang Sidka)
+14. Granitza (Karl-Heinz Granitza)
+15. Brück (Holger Brück)
+16. Nigbur (Norbert Nigbur)
 
 Ist die Liste aufgebraucht, wird sie mit weiteren Hertha-Spielern verlängert.

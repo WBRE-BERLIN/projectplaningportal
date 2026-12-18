@@ -6,9 +6,12 @@ use App\Exports\ScheduleExportData;
 use App\Exports\ScheduleGanttPdf;
 use App\Exports\ScheduleXlsxExport;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
+use App\Models\Baseline;
 use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\Task;
+use App\Support\BaselineComparison;
+use App\Support\ProgressRollup;
 use App\Support\ScheduleCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,11 +34,16 @@ class ScheduleController extends Controller
         return response()->json(['id' => $schedule->id, 'name' => $schedule->name], 201);
     }
 
-    public function show(Request $request, ScheduleCalculator $calculator, string $id): JsonResponse
+    public function show(Request $request, ScheduleCalculator $calculator, BaselineComparison $comparison, string $id): JsonResponse
     {
-        $schedule = $this->findSchedule($this->membership($request), $id);
+        $membership = $this->membership($request);
+        $schedule = $this->findSchedule($membership, $id);
+        $data = $request->validate(['baseline' => ['sometimes', 'uuid']]);
         $tasks = $schedule->tasks()->orderBy('position')->orderBy('id')->get();
         $dependencies = $schedule->dependencies()->orderBy('id')->get();
+        $baselines = $schedule->baselines()->get();
+        $baseline = isset($data['baseline']) ? $baselines->firstWhere('id', $data['baseline']) : $baselines->first();
+        abort_if(isset($data['baseline']) && $baseline === null, 404);
 
         return response()->json([
             'id' => $schedule->id,
@@ -53,7 +61,18 @@ class ScheduleController extends Controller
             'tasks' => $tasks->map(fn (Task $t) => $t->toApi()),
             'dependencies' => $dependencies->map(fn (Dependency $d) => $d->toApi()),
             // Dates, float and critical path as calculated by the engine. The server is authoritative.
-            'computed' => $calculator->present($calculator->calculate($schedule, $tasks, $dependencies)),
+            'computed' => $computed = $calculator->present($calculator->calculate($schedule, $tasks, $dependencies)),
+            // Progress of every entry; a group's follows from what is below it.
+            'progress' => (object) ProgressRollup::of($tasks),
+            'baselines' => $baselines->map(fn (Baseline $b) => $b->toApi())->values(),
+            // The comparison with one baseline: the one asked for, else the newest.
+            'baseline' => $baseline ? $comparison->compare($baseline, $computed, $schedule->project->calendar()) : null,
+            // What this member may do here, so the client offers nothing the server would refuse.
+            'access' => [
+                'can_plan' => ! $membership->is_external && $membership->role->canPlan(),
+                'can_edit' => $membership->role->canEditTasks(),
+                'progress' => $this->progressScope($membership, $schedule->project_id),
+            ],
         ]);
     }
 

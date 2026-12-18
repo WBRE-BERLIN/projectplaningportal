@@ -103,3 +103,19 @@ export class WorkCalendar {
     return low;
   }
 }
+
+/**
+ * How many working days `to` lies after `from`; negative when it lies before. Counts the working
+ * days d with from < d <= to. Used to compare a date with its baseline.
+ *
+ * @throws Error('invalid_calendar') for a calendar that cannot be used, Error('invalid_date') for a malformed date
+ */
+export function workingDayDifference(calendar: WorkCalendarInput, from: IsoDate, to: IsoDate): number {
+  const fromDay = parseDay(from);
+  const toDay = parseDay(to);
+  if (fromDay === null || toDay === null) throw new Error('invalid_date');
+  const work = new WorkCalendar(calendar, Math.min(fromDay, toDay));
+  // Working days from the earlier date up to and including a day.
+  const upTo = (day: number) => work.indexOnOrAfter(day + 1);
+  return upTo(toDay) - upTo(fromDay);
+}
