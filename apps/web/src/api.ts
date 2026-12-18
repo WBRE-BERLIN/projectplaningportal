@@ -252,7 +252,20 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
 }
 
 export type DisruptionReason = 'weather' | 'material' | 'staff' | 'predecessor' | 'planning' | 'rework' | 'other';
-export type ReportState = 'on_track' | 'delay' | 'disruption';
+/** `finished`: a company says its work is done; it counts as complete once a planner confirms. */
+export type ReportState = 'on_track' | 'delay' | 'disruption' | 'finished';
+
+/** A file attached to an entry; the file itself is at `/api/task-files/{id}`. */
+export interface TaskFile {
+  id: string;
+  task_id: string;
+  name: string;
+  mime: string;
+  /** Bytes. */
+  size: number;
+  author: string | null;
+  created_at: string;
+}
 
 /** A message from the site about one task. */
 export interface StatusReport {

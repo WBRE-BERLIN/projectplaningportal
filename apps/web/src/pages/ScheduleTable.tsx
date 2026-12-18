@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { useEffect, useState } from 'react';
 import { api, ApiError, setBaseVersion, type ComputedTask, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
@@ -24,6 +25,7 @@ function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean 
 }
 
 export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBaseline }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void }) {
+  const ask = useAsk();
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
   const schedule = useQuery({
@@ -94,8 +96,8 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
   const report = (task: Task, progress_percent: number) => change(() => api('PATCH', `/tasks/${task.id}/progress`, { progress_percent }));
   const move = (task: Task, target: MoveTarget) => change(() => api('POST', `/tasks/${task.id}/move`, target));
 
-  function remove(row: TaskRow) {
-    if (row.descendants > 0 && !window.confirm(t.schedule.confirmRemoveGroup(row.task.name, row.descendants))) return;
+  async function remove(row: TaskRow) {
+    if (row.descendants > 0 && !(await ask.confirm(t.schedule.confirmRemoveGroup(row.task.name, row.descendants), t.schedule.remove))) return;
     change(() => api('DELETE', `/tasks/${row.task.id}`));
     if (selected === row.task.id) setSelected(null);
   }
@@ -140,6 +142,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
+      {ask.element}
       <div className="tk-row tk-row--between">
         {addButtons || <span />}
         <span className="tk-row">

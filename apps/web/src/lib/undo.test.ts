@@ -64,3 +64,23 @@ describe('History', () => {
     expect(history.snapshot()).toEqual({ canUndo: false, canRedo: false });
   });
 });
+
+describe('History.join', () => {
+  it('takes joined steps back newest first and makes them again oldest first', async () => {
+    const log: string[] = [];
+    const step = (name: string) => ({ undo: async () => void log.push('undo ' + name), redo: async () => void log.push('redo ' + name) });
+    const history = new History();
+    history.record(step('kept'));
+    history.record(step('level'));
+    history.record(step('moves'));
+    history.join(2);
+    await history.undo();
+    expect(log).toEqual(['undo moves', 'undo level']);
+    await history.redo();
+    expect(log.slice(2)).toEqual(['redo level', 'redo moves']);
+    await history.undo();
+    await history.undo();
+    expect(log.at(-1)).toBe('undo kept');
+    expect(history.snapshot().canUndo).toBe(false);
+  });
+});

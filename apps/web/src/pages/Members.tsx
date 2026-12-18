@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Member, type PendingInvitation, type Role } from '../api';
 import { ErrorMessage, Icon, initials, MicrosoftMark, RoleBadge } from '../components/ui';
@@ -116,6 +117,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function Members() {
+  const ask = useAsk();
   const client = useQueryClient();
   const [dialog, setDialog] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function Members() {
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-4)' }}>
+      {ask.element}
       <div className="tk-row tk-row--between">
         <h1 className="tk-h">{t.members.title}</h1>
         <button className="tk-btn tk-btn--primary" onClick={() => setDialog(true)}>
@@ -213,8 +216,8 @@ export function Members() {
                   {!m.is_self && (
                     <button
                       className="tk-btn tk-btn--ghost"
-                      onClick={() => {
-                        if (window.confirm(t.members.confirmRemove(m.name))) change.mutate(() => api('DELETE', `/members/${m.id}`));
+                      onClick={async () => {
+                        if (await ask.confirm(t.members.confirmRemove(m.name), t.members.remove)) change.mutate(() => api('DELETE', `/members/${m.id}`));
                       }}
                     >
                       {t.members.remove}

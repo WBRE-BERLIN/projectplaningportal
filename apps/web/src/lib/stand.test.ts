@@ -15,6 +15,12 @@ describe('standOf', () => {
   it('is done at full progress, whatever was reported', () => {
     expect(standOf(100, report('a', { state: 'disruption' }))).toBe('done');
   });
+  it('keeps a completion notice of a company apart until someone confirms it', () => {
+    expect(standOf(100, report('a', { state: 'finished' }))).toBe('finished');
+    expect(standOf(100, report('a', { state: 'on_track' }))).toBe('done');
+    // Progress taken back by hand: the notice no longer applies.
+    expect(standOf(40, report('a', { state: 'finished' }))).toBe('none');
+  });
   it('reads an old report with only a cause as a disruption', () => {
     expect(standOf(10, report('a', { reason: 'material' }))).toBe('disruption');
     expect(standOf(10, report('a', { text: 'ok' }))).toBe('none');

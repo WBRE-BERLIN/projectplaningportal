@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Project, type Session, type Ticket, type TicketKind, type TicketStatus, type Trade } from '../api';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
@@ -17,6 +18,7 @@ interface TicketList {
 /** The tickets of a project as a board: open, in progress, done. */
 // `session` is part of the view's contract; what the member may do comes from the server with the list.
 export function TicketsView({ project }: { project: Project; session: Session }) {
+  const ask = useAsk();
   const client = useQueryClient();
   const key = ['tickets', project.id];
   const list = useQuery({ queryKey: key, queryFn: () => api<TicketList>('GET', `/projects/${project.id}/tickets`) });
@@ -40,6 +42,7 @@ export function TicketsView({ project }: { project: Project; session: Session })
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
+      {ask.element}
       <div className="tk-row tk-row--between">
         <p className="tk-muted" style={{ margin: 0 }}>
           {t.tickets.intro}
@@ -143,8 +146,8 @@ export function TicketsView({ project }: { project: Project; session: Session })
           onDelete={
             editing === 'new'
               ? undefined
-              : () => {
-                  if (!window.confirm(t.tickets.confirmDelete(editing.title))) return;
+              : async () => {
+                  if (!(await ask.confirm(t.tickets.confirmDelete(editing.title), t.tickets.delete))) return;
                   run.mutate(async () => {
                     await api('DELETE', `/tickets/${editing.id}`);
                     setEditing(null);

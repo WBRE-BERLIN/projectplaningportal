@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Project, type Session } from '../api';
@@ -44,6 +45,7 @@ export function ProjectPage({ session }: { session: Session }) {
   // The bar with the variants; always there while a variant is open.
   const [variants, setVariants] = useState(false);
   const [asking, setAsking] = useState<{ title: string; label: string; run: () => void } | null>(null);
+  const ask = useAsk();
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
   const refresh = () =>
@@ -77,8 +79,8 @@ export function ProjectPage({ session }: { session: Session }) {
     return first ? <Navigate to={`/projekte/${p.id}/${first.id}${viewQuery}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
   }
 
-  function addSchedule() {
-    const name = window.prompt(t.schedule.addPrompt)?.trim();
+  async function addSchedule() {
+    const name = await ask.prompt(t.schedule.addPrompt);
     if (!name) return;
     action.mutate(async () => {
       const created = await api<{ id: string }>('POST', `/projects/${p.id}/schedules`, { name });
@@ -87,8 +89,8 @@ export function ProjectPage({ session }: { session: Session }) {
     });
   }
 
-  function renameSchedule(id: string, oldName: string) {
-    const name = window.prompt(t.schedule.renamePrompt, oldName)?.trim();
+  async function renameSchedule(id: string, oldName: string) {
+    const name = await ask.prompt(t.schedule.renamePrompt, oldName);
     if (!name || name === oldName) return;
     action.mutate(async () => {
       await api('PATCH', `/schedules/${id}`, { name });
@@ -109,8 +111,8 @@ export function ProjectPage({ session }: { session: Session }) {
     });
   }
 
-  function duplicateProject() {
-    const name = window.prompt(t.projects.duplicatePrompt, t.projects.duplicateName(p.name))?.trim();
+  async function duplicateProject() {
+    const name = await ask.prompt(t.projects.duplicatePrompt, t.projects.duplicateName(p.name), t.projects.duplicate);
     if (!name) return;
     action.mutate(async () => {
       const copy = await api<Project>('POST', `/projects/${p.id}/duplicate`, { name });
@@ -230,6 +232,7 @@ export function ProjectPage({ session }: { session: Session }) {
           }}
         />
       )}
+      {ask.element}
       {asking && (
         <ConfirmDialog
           title={asking.title}

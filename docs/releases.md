@@ -29,18 +29,18 @@ Regeln:
 | 0.11 | Šimunić | Standardgewerke eines Hochbaus per Knopf, mit Richtwerten für Trocken- und Aushärtezeiten je Gewerk; am Vorgang schlägt Takto die Wartezeit seines Gewerks vor und setzt sie zwischen den Vorgang und seine Nachfolger |
 | 0.12 | Pantelić | Ansicht „Bereiche“: Meilensteine auf der Kopflinie ihres Bereichs, Zeile „Ereignisse“ für Meilensteine ohne Bereich, abgesetzte Kopfzeilen je Ebene, Kalenderwochen auch im Tagesmaßstab, Sprung von der Warnung zum verletzten Vertragstermin im Plan |
 | 1.0 | Kovač | Neue Planfläche nach dem Vorbild von Koppla: schlanke Leiste mit „Filter“, stufenlosem Maßstab und „Mehr“, Zeilen je Ebene, Karten mit mehr Angaben, Meilensteine als Flaggen; Seitenleiste zum Ansehen, Bearbeiten und Anlegen; Kontextmenüs, Tastaturkürzel, Auswahlrahmen und Mehrfachauswahl; Verknüpfen von Anfang oder Ende, Abhängigkeit per Klick ändern oder entfernen; Rückgängig auch für Anlegen und Löschen; Planungsstände („Plan wiederherstellen“), Planungsmodus mit Varianten, Sequenzen, Projektpause und Infozeitraum, Meldung „Planmäßig / Verzögerung / Störung“; Löschen nie mehr als Knopf |
+| 1.1 | Deisler | Fertigmeldung: Meldet ein Unternehmen seine Arbeit fertig, prüft die Planung und bestätigt oder weist zurück. Reiter „Dateien“ am Vorgang (PDF, Bilder, Word, Excel). Zeilen am Namen ziehen und sortieren; Sortieren, Ebene hinzufügen und Ebene löschen lassen sich zurücknehmen. Eigene Dialoge statt der Abfragen des Browsers (Namen, Rückfragen). |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Deisler (Sebastian Deisler)
-2. Rekdal (Kjetil Rekdal)
-3. Sverrisson (Eyjólfur Sverrisson)
-4. Horr (Lorenz Horr)
-5. Kliemann (Uwe Kliemann)
+1. Rekdal (Kjetil Rekdal)
+2. Sverrisson (Eyjólfur Sverrisson)
+3. Horr (Lorenz Horr)
+4. Kliemann (Uwe Kliemann)
 6. Sidka (Wolfgang Sidka)
 7. Granitza (Karl-Heinz Granitza)
 8. Brück (Holger Brück)

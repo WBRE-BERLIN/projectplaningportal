@@ -9,7 +9,7 @@ import { formatDateTime } from '../lib/site';
 
 export const MAX_REPORT_PHOTOS = 6;
 const REASONS: DisruptionReason[] = ['staff', 'material', 'rework', 'weather', 'predecessor', 'planning', 'other'];
-type Choice = ReportState | 'done';
+type Choice = Exclude<ReportState, 'finished'> | 'done';
 const CHOICES: Choice[] = ['on_track', 'delay', 'disruption', 'done'];
 
 /** Every status report of a schedule, newest first. */
@@ -253,7 +253,7 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                     </div>
                     {(report.reason !== null || report.progress_percent !== null || report.state) && (
                       <div className="tk-row" style={{ flexWrap: 'wrap', marginTop: 'var(--space-1)' }}>
-                        {report.state && <span className={'tk-badge ' + (report.state === 'on_track' ? 'tk-badge--ok' : report.state === 'delay' ? 'tk-badge--warn' : 'tk-badge--danger')}>{t.reports.states[report.state]}</span>}
+                        {report.state && <span className={'tk-badge ' + (report.state === 'on_track' ? 'tk-badge--ok' : report.state === 'delay' ? 'tk-badge--warn' : report.state === 'finished' ? 'tk-badge--info' : 'tk-badge--danger')}>{t.reports.states[report.state]}</span>}
                         {report.reason !== null && (
                           <span className="tk-badge tk-badge--warn">
                             <Icon name="alert" />

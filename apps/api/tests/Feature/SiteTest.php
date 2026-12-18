@@ -7,6 +7,7 @@ use App\Mail\NotificationMail;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\ReportPhoto;
+use App\Models\TaskFile;
 use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -222,5 +223,58 @@ class SiteTest extends TestCase
         // Still late after the next change: no second notification.
         $this->patchJson("/api/tasks/{$this->dach}", ['duration_days' => 7])->assertOk();
         $this->assertSame(1, UserNotification::query()->where('type', 'deadline.violated')->where('user_id', $this->planner->id)->count());
+    }
+
+    public function test_a_company_reporting_done_leaves_a_notice_that_a_planner_confirms(): void
+    {
+        $this->actingAs($this->roofer)->postJson("/api/tasks/{$this->dach}/reports", ['state' => 'on_track', 'progress_percent' => 100])
+            ->assertCreated()->assertJsonPath('report.state', 'finished')->assertJsonPath('task.progress_percent', 100);
+        // Below full progress the company's own word stands.
+        $this->postJson("/api/tasks/{$this->dach}/reports", ['state' => 'on_track', 'progress_percent' => 60])->assertCreated()->assertJsonPath('report.state', 'on_track');
+
+        // "finished" always means full progress; a planner's report at 100 % is not turned into a notice.
+        $this->actingAs($this->planner)->postJson("/api/tasks/{$this->dach}/reports", ['state' => 'finished'])
+            ->assertCreated()->assertJsonPath('report.progress_percent', 100)->assertJsonPath('task.progress_percent', 100);
+        $this->postJson("/api/tasks/{$this->dach}/reports", ['state' => 'on_track', 'progress_percent' => 100])->assertCreated()->assertJsonPath('report.state', 'on_track');
+        $this->assertSame('on_track', $this->getJson("/api/schedules/{$this->schedule}/reports")->json('reports.0.state'));
+    }
+
+    public function test_files_on_a_task_are_attached_by_editors_and_read_by_everyone_who_sees_the_plan(): void
+    {
+        $pdf = UploadedFile::fake()->createWithContent('../Plan EG.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF");
+        $id = $this->actingAs($this->planner)->post("/api/tasks/{$this->dach}/files", ['file' => $pdf], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('file.name', 'Plan EG.pdf')->assertJsonPath('file.mime', 'application/pdf')->json('file.id');
+        $path = TaskFile::query()->findOrFail($id)->path;
+        Storage::disk('local')->assertExists($path);
+        $this->assertStringStartsWith("task-files/{$this->org->id}/{$this->dach}/", $path);
+
+        // Not by content: a script with a harmless name is refused; so is a file on a group.
+        // (A real upload here: the fake one would take its type from the name.)
+        $disguised = tempnam(sys_get_temp_dir(), 'takto');
+        file_put_contents($disguised, '<html><script>alert(1)</script></html>');
+        $this->post("/api/tasks/{$this->dach}/files", ['file' => new UploadedFile($disguised, 'plan.pdf', 'application/pdf', null, true)], ['Accept' => 'application/json'])->assertStatus(422);
+        unlink($disguised);
+        $group = $this->task(['kind' => 'group', 'name' => 'EG']);
+        $this->post("/api/tasks/{$group}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertStatus(422);
+
+        // Readers and the company see and open it, but attach and remove nothing.
+        foreach ([$this->viewer, $this->roofer] as $reader) {
+            $this->actingAs($reader)->getJson("/api/schedules/{$this->schedule}/files")->assertOk()->assertJsonCount(1, 'files')->assertJsonPath('files.0.id', $id);
+            $this->get("/api/task-files/{$id}")->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+            $this->post("/api/tasks/{$this->dach}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertForbidden();
+            $this->deleteJson("/api/task-files/{$id}")->assertForbidden();
+        }
+
+        // Another organization finds nothing.
+        $other = Organization::create(['name' => 'Bau Zwei']);
+        $this->actingAs($this->member(Role::Planner, false, $other))->get("/api/task-files/{$id}")->assertNotFound();
+        $this->deleteJson("/api/task-files/{$id}")->assertNotFound();
+
+        // An external member without a share of the project finds nothing either.
+        $this->actingAs($this->member(Role::Trade, true))->get("/api/task-files/{$id}")->assertNotFound();
+
+        $this->actingAs($this->planner)->deleteJson("/api/task-files/{$id}")->assertNoContent();
+        Storage::disk('local')->assertMissing($path);
+        $this->getJson("/api/schedules/{$this->schedule}/files")->assertJsonCount(0, 'files');
     }
 }
