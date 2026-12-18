@@ -61,4 +61,23 @@ class OpsMigrateTest extends TestCase
 
         $this->assertSame(0, Organization::count());
     }
+
+    public function test_works_while_cache_and_session_tables_do_not_exist_yet(): void
+    {
+        config(['takto.ops_token' => 'right-token', 'cache.default' => 'database', 'session.driver' => 'database']);
+        Schema::dropAllTables();
+
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        $this->assertTrue(Schema::hasTable('cache'));
+    }
+
+    public function test_reports_why_the_database_refused(): void
+    {
+        config(['takto.ops_token' => 'right-token', 'database.default' => 'broken', 'database.connections.broken' => ['driver' => 'sqlite', 'database' => '/nonexistent/db.sqlite']]);
+
+        $response = $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertStatus(500);
+
+        $this->assertStringContainsString('Migration failed:', $response->getContent());
+    }
 }

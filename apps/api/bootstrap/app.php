@@ -13,8 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function (): void {
-            // Outside the web group: must work before the sessions table exists.
-            Route::post('/ops/migrate', MigrateController::class)->middleware('throttle:6,1');
+            // Outside the web group and without rate limiting: it must work before the sessions and
+            // cache tables exist. The long random token is the protection.
+            Route::post('/ops/migrate', MigrateController::class);
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

@@ -23,20 +23,32 @@ class MigrateController extends Controller
         abort_if($expected === '', 404);
         abort_unless(hash_equals($expected, (string) $request->bearerToken()), 403);
 
-        $exitCode = Artisan::call('migrate', ['--force' => true]);
-        $output = Artisan::output();
+        try {
+            $exitCode = Artisan::call('migrate', ['--force' => true]);
+            $output = Artisan::output();
+        } catch (Throwable $e) {
+            report($e);
+
+            // The caller holds the ops token, so it may see why the database refused.
+            return $this->text('Migration failed: '.$e->getMessage()."\n", 500);
+        }
 
         if ($exitCode === 0) {
             try {
                 $output .= $this->bootstrapFirstOrganization($invitations);
             } catch (Throwable $e) {
                 report($e);
-                $output .= "First organization could not be created (is the mail configuration correct?).\n";
+                $output .= 'First organization could not be created (is the mail configuration correct?): '.$e->getMessage()."\n";
                 $exitCode = 1;
             }
         }
 
-        return response($output, $exitCode === 0 ? 200 : 500)->header('Content-Type', 'text/plain');
+        return $this->text($output, $exitCode === 0 ? 200 : 500);
+    }
+
+    private function text(string $body, int $status): Response
+    {
+        return response($body, $status)->header('Content-Type', 'text/plain');
     }
 
     /** The invitation link is only e-mailed, never returned: this response ends up in build logs. */
