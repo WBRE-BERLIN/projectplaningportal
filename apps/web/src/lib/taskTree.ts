@@ -1,0 +1,66 @@
+import type { Task } from '../api';
+
+export interface TaskRow {
+  task: Task;
+  depth: number;
+  /** Outline number such as "2.1.3". */
+  number: string;
+  /** Siblings below the same parent, in order. */
+  siblings: Task[];
+  index: number;
+  /** Number of entries anywhere below this one. */
+  descendants: number;
+}
+
+/**
+ * Turns the flat task list of a schedule into display rows: depth-first, siblings by position.
+ * Entries below a collapsed group are left out. An entry whose parent is missing is shown at
+ * the top level rather than hidden.
+ */
+export function buildRows(tasks: Task[], collapsed: ReadonlySet<string> = new Set()): TaskRow[] {
+  const ids = new Set(tasks.map((t) => t.id));
+  const children = new Map<string | null, Task[]>();
+  for (const task of tasks) {
+    const parent = task.parent_id !== null && ids.has(task.parent_id) ? task.parent_id : null;
+    const list = children.get(parent) ?? [];
+    list.push(task);
+    children.set(parent, list);
+  }
+  for (const list of children.values()) list.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+
+  const countBelow = (id: string): number => (children.get(id) ?? []).reduce((sum, child) => sum + 1 + countBelow(child.id), 0);
+
+  const rows: TaskRow[] = [];
+  const visit = (parent: string | null, depth: number, prefix: string, seen: Set<string>) => {
+    const siblings = children.get(parent) ?? [];
+    siblings.forEach((task, index) => {
+      if (seen.has(task.id)) return; // defensive: never loop on corrupt data
+      const number = prefix + (index + 1);
+      rows.push({ task, depth, number, siblings, index, descendants: countBelow(task.id) });
+      if (!collapsed.has(task.id)) visit(task.id, depth + 1, number + '.', new Set(seen).add(task.id));
+    });
+  };
+  visit(null, 0, '', new Set());
+  return rows;
+}
+
+export interface MoveTarget {
+  parent_id: string | null;
+  position: number;
+}
+
+/** Where a row lands for each of the four structure buttons, or null when that move is impossible. */
+export function moveTargets(row: TaskRow, tasks: Task[]): Record<'up' | 'down' | 'indent' | 'outdent', MoveTarget | null> {
+  const { task, siblings, index } = row;
+  const previous = index > 0 ? siblings[index - 1] : null;
+  const parent = task.parent_id === null ? null : (tasks.find((t) => t.id === task.parent_id) ?? null);
+
+  return {
+    up: index > 0 ? { parent_id: task.parent_id, position: index - 1 } : null,
+    down: index < siblings.length - 1 ? { parent_id: task.parent_id, position: index + 1 } : null,
+    // Into the group directly above, as its last entry.
+    indent: previous?.kind === 'group' ? { parent_id: previous.id, position: tasks.filter((t) => t.parent_id === previous.id).length } : null,
+    // To the parent's level, directly after the parent.
+    outdent: parent ? { parent_id: parent.parent_id, position: parent.position + 1 } : null,
+  };
+}

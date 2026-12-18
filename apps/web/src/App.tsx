@@ -7,6 +7,7 @@ import { Home } from './pages/Home';
 import { InviteAccept } from './pages/InviteAccept';
 import { Login, safeNext } from './pages/Login';
 import { Members } from './pages/Members';
+import { ProjectPage } from './pages/ProjectPage';
 import { useSession } from './session';
 
 export function App() {
@@ -35,6 +36,7 @@ export function App() {
       {current ? (
         <Route element={<Shell session={current} />}>
           <Route index element={<Home session={current} />} />
+          <Route path="projekte/:projectId/:scheduleId?" element={<ProjectPage session={current} />} />
           <Route path="mitglieder" element={<Members />} />
           <Route path="konto" element={<Account session={current} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

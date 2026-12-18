@@ -4,6 +4,9 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\TaskController;
 use App\Http\Middleware\RequireOrganization;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +25,24 @@ Route::prefix('api')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/current-organization', [AuthController::class, 'switchOrganization']);
+
+        // Planning data. Who may read or change what is decided in the controllers
+        // (trait ScopesToOrganization), always within the session's organization.
+        Route::middleware(RequireOrganization::class)->group(function () {
+            Route::get('/projects', [ProjectController::class, 'index']);
+            Route::post('/projects', [ProjectController::class, 'store']);
+            Route::get('/projects/{id}', [ProjectController::class, 'show']);
+            Route::patch('/projects/{id}', [ProjectController::class, 'update']);
+            Route::delete('/projects/{id}', [ProjectController::class, 'destroy']);
+            Route::post('/projects/{projectId}/schedules', [ScheduleController::class, 'store']);
+            Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
+            Route::patch('/schedules/{id}', [ScheduleController::class, 'update']);
+            Route::delete('/schedules/{id}', [ScheduleController::class, 'destroy']);
+            Route::post('/schedules/{scheduleId}/tasks', [TaskController::class, 'store']);
+            Route::patch('/tasks/{id}', [TaskController::class, 'update']);
+            Route::post('/tasks/{id}/move', [TaskController::class, 'move']);
+            Route::delete('/tasks/{id}', [TaskController::class, 'destroy']);
+        });
 
         Route::middleware(RequireOrganization::class.':admin')->group(function () {
             Route::get('/members', [MemberController::class, 'index']);

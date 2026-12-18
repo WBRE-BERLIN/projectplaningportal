@@ -1,0 +1,147 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { api, ApiError, type Project, type Session } from '../api';
+import { ErrorMessage, Icon } from '../components/ui';
+import { errorText, t } from '../i18n/de';
+import { planningRights, ProjectDialog } from './Projects';
+import { ScheduleTable } from './ScheduleTable';
+
+export function ProjectPage({ session }: { session: Session }) {
+  const { projectId = '', scheduleId } = useParams();
+  const rights = planningRights(session);
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
+
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['project', projectId] }), client.invalidateQueries({ queryKey: ['projects'] })]);
+  const action = useMutation({
+    mutationFn: (run: () => Promise<unknown>) => run(),
+    onMutate: () => setError(null),
+    onError: (e) => setError(errorText(e instanceof ApiError ? e.code : 'unknown')),
+  });
+
+  if (project.isPending) return <p className="tk-muted">{t.common.loading}</p>;
+  if (project.isError) {
+    const status = project.error instanceof ApiError ? project.error.status : 0;
+    return (
+      <div className="tk-stack">
+        <ErrorMessage>{status === 404 ? t.projects.notFound : errorText(project.error instanceof ApiError ? project.error.code : 'unknown')}</ErrorMessage>
+        <Link to="/">{t.projects.back}</Link>
+      </div>
+    );
+  }
+
+  const p = project.data;
+  const current = p.schedules.find((s) => s.id === scheduleId);
+  if (!current) {
+    return p.schedules.length > 0 ? <Navigate to={`/projekte/${p.id}/${p.schedules[0].id}`} replace /> : <ErrorMessage>{t.projects.notFound}</ErrorMessage>;
+  }
+
+  function addSchedule() {
+    const name = window.prompt(t.schedule.addPrompt)?.trim();
+    if (!name) return;
+    action.mutate(async () => {
+      const created = await api<{ id: string }>('POST', `/projects/${p.id}/schedules`, { name });
+      await refresh();
+      navigate(`/projekte/${p.id}/${created.id}`);
+    });
+  }
+
+  function renameSchedule(id: string, oldName: string) {
+    const name = window.prompt(t.schedule.renamePrompt, oldName)?.trim();
+    if (!name || name === oldName) return;
+    action.mutate(async () => {
+      await api('PATCH', `/schedules/${id}`, { name });
+      await refresh();
+    });
+  }
+
+  function deleteSchedule(id: string, name: string) {
+    if (!window.confirm(t.schedule.confirmDelete(name))) return;
+    action.mutate(async () => {
+      await api('DELETE', `/schedules/${id}`);
+      await refresh();
+      navigate(`/projekte/${p.id}`);
+    });
+  }
+
+  function deleteProject() {
+    if (!window.confirm(t.projects.confirmDelete(p.name))) return;
+    action.mutate(async () => {
+      await api('DELETE', `/projects/${p.id}`);
+      await client.invalidateQueries({ queryKey: ['projects'] });
+      navigate('/');
+    });
+  }
+
+  return (
+    <div className="tk-stack" style={{ gap: 'var(--space-4)' }}>
+      <div className="tk-row tk-row--between">
+        <div>
+          <div className="tk-crumbs">
+            <Link to="/" style={{ color: 'inherit' }}>
+              {t.projects.title}
+            </Link>
+            <Icon name="right" />
+            {p.number && <span className="tk-mono">{p.number}</span>}
+          </div>
+          <h1 className="tk-h">{p.name}</h1>
+        </div>
+        {rights.canPlan && (
+          <div className="tk-row">
+            <button className="tk-btn" onClick={() => setEditing(true)}>
+              <Icon name="edit" />
+              {t.projects.edit}
+            </button>
+            <button className="tk-btn tk-btn--danger" onClick={deleteProject}>
+              <Icon name="trash" />
+              {t.projects.delete}
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="tk-row tk-row--between" style={{ borderBottom: '1px solid var(--line)', alignItems: 'flex-end' }}>
+        <nav className="tk-tabs" style={{ borderBottom: 0 }}>
+          {p.schedules.map((s) => (
+            <Link key={s.id} to={`/projekte/${p.id}/${s.id}`} aria-current={s.id === current.id ? 'page' : undefined}>
+              {s.name}
+            </Link>
+          ))}
+        </nav>
+        {rights.canPlan && (
+          <div className="tk-row" style={{ paddingBottom: 'var(--space-1)' }}>
+            <button className="tk-btn tk-btn--ghost" onClick={() => renameSchedule(current.id, current.name)}>
+              <Icon name="edit" />
+              {t.schedule.rename}
+            </button>
+            {p.schedules.length > 1 && (
+              <button className="tk-btn tk-btn--ghost" onClick={() => deleteSchedule(current.id, current.name)}>
+                <Icon name="trash" />
+                {t.schedule.delete}
+              </button>
+            )}
+            <button className="tk-btn tk-btn--ghost" onClick={addSchedule}>
+              <Icon name="plus" />
+              {t.schedule.add}
+            </button>
+          </div>
+        )}
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+      <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+      {editing && (
+        <ProjectDialog
+          project={p}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            void refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}

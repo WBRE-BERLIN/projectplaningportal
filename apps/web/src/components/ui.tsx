@@ -16,6 +16,14 @@ const paths = {
   building: 'M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3',
   gantt: 'M4 6h9M8 12h10M6 18h7',
   logout: 'M10 5H5v14h5M15 8l4 4-4 4M19 12H9',
+  up: 'M6 15l6-6 6 6',
+  right: 'M9 6l6 6-6 6',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  indent: 'M4 6h16M11 12h9M11 18h9M4 10l3 2-3 2',
+  outdent: 'M4 6h16M11 12h9M11 18h9M7 10l-3 2 3 2',
+  edit: 'M4 20h4l10-10-4-4L4 16zM13 7l4 4',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  diamond: 'M12 3l9 9-9 9-9-9z',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {
