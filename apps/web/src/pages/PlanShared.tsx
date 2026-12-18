@@ -155,10 +155,14 @@ export function TimeScale({ timeline, zoom }: { timeline: Timeline; zoom: Zoom }
       if (first || (monthStart && date.getUTCMonth() === 0)) top.push({ x, label: String(date.getUTCFullYear()) });
       if (monthStart) bottom.push({ x, width: 31 * dayWidth, label: t.gantt.monthsShort[date.getUTCMonth()] });
     } else {
+      if (zoom === 'day') {
+        // Days leave room above them: every week names its number and month.
+        if (date.getUTCDay() === 1) top.push({ x, label: t.gantt.weekOf(isoWeek(day), t.gantt.monthsShort[date.getUTCMonth()], date.getUTCFullYear()) });
+        bottom.push({ x, width: dayWidth, label: String(date.getUTCDate()) });
+      }
       // A label right before the next month's would overlap it.
-      if (monthStart || (first && date.getUTCDate() < 22)) top.push({ x, label: `${t.gantt.months[date.getUTCMonth()]} ${date.getUTCFullYear()}` });
-      if (zoom === 'day') bottom.push({ x, width: dayWidth, label: String(date.getUTCDate()) });
-      else if (date.getUTCDay() === 1) bottom.push({ x, width: 7 * dayWidth, label: t.gantt.week(isoWeek(day)) });
+      else if (monthStart || (first && date.getUTCDate() < 22)) top.push({ x, label: `${t.gantt.months[date.getUTCMonth()]} ${date.getUTCFullYear()}` });
+      if (zoom === 'week' && date.getUTCDay() === 1) bottom.push({ x, width: 7 * dayWidth, label: t.gantt.week(isoWeek(day)) });
     }
   }
   return (

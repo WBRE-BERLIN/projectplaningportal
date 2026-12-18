@@ -1,5 +1,5 @@
 import { formatDay, parseDay } from '@takto/scheduling';
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Task, TaskKind } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
@@ -39,6 +39,14 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
   const SIDE = narrow ? SIDE_NARROW : SIDE_WIDE;
   const COLUMNS = narrow ? COLUMNS_NARROW : COLUMNS_WIDE;
   const scroller = useRef<HTMLDivElement>(null);
+  // The entry the member asked to be shown (from the warning about a contractual date).
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    scroller.current?.querySelector(`[data-task="${flash}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    const timer = window.setTimeout(() => setFlash(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const area = useRef<HTMLDivElement>(null);
 
   const data = schedule.data;
@@ -232,7 +240,15 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       <BaselineBar schedule={data} onSelect={onBaseline} run={change} />
       <ErrorMessage>{open ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
-      <DeadlineBanner schedule={data} />
+      <DeadlineBanner
+        schedule={data}
+        onShow={(task) => {
+          const above = new Set<string>();
+          for (let parent = task.parent_id; parent; parent = tasks.find((other) => other.id === parent)?.parent_id ?? null) above.add(parent);
+          setCollapsed((old) => new Set([...old].filter((id) => !above.has(id))));
+          setFlash(task.id);
+        }}
+      />
       {rows.length === 0 && <p className="tk-muted">{t.schedule.noMatch}</p>}
       <div ref={scroller} className={'tk-plan' + (scroll.panning ? ' tk-plan--pan' : '')} style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }} data-testid="gantt-chart">
         <div className="tk-plan__inner">
@@ -373,7 +389,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                       )}
                       <div
                         {...common}
-                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
+                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget || flash === task.id ? ' tk-bar--target' : '')}
                         style={{ left: center, top: top + 11, cursor: editable ? 'grab' : undefined, touchAction: 'none', background: trade ? color : undefined }}
                         aria-label={label}
                         title={label}
@@ -397,7 +413,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                   <div
                     key={task.id}
                     {...common}
-                    className={'tk-bar tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (dates.critical ? ' tk-bar--critical' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget ? ' tk-bar--target' : '')}
+                    className={'tk-bar tk-bar--over' + (task.is_waiting ? ' tk-bar--wait' : '') + (dates.critical ? ' tk-bar--critical' : '') + (isSelected ? ' tk-bar--selected' : '') + (isTarget || flash === task.id ? ' tk-bar--target' : '')}
                     style={{ left: box.x1, width: barWidth, top: top + 9, ['--c' as string]: color, cursor: editable ? 'grab' : undefined, touchAction: 'none' }}
                     aria-label={label}
                     title={label + (trade ? ` · ${trade.name}` : '') + ` · ${done} %`}
