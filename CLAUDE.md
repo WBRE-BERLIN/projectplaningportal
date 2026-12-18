@@ -128,6 +128,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
 - Eine Wartezeit (`tasks.is_waiting`, z. B. Trockenzeit) ist ein Vorgang ohne Gewerk: Die Engine rechnet sie wie jeden Vorgang, die Auslastung zählt sie nicht.
+- Änderungen im Plan erscheinen sofort: `apps/web/src/lib/localPlan.ts` rechnet mit der TypeScript-Engine vor und schreibt das Ergebnis in den Abfrage-Cache; die Antwort des Servers ersetzt es. Neu geladen wird erst, wenn keine Änderung mehr unterwegs ist. Maßgeblich bleibt der Server.
 - Rückgängig/Wiederholen läuft im Browser (`apps/web/src/lib/undo.ts`): Es nimmt nur die eigenen Änderungen an Vorgängen und Verknüpfungen zurück und schickt dafür die Gegenänderung an den Server; Anlegen und Löschen gehören nicht dazu.
 - Ein Basisplan (`baselines`) friert die berechneten Termine eines Terminplans ein und wird nie nachträglich geändert.
 - Interne Mitglieder sehen alle Projekte der Organisation. Externe sehen nur Projekte mit einer Freigabe (`project_access`); alles andere ist für sie „nicht gefunden“. Was sie dort dürfen, bestimmt ihre Rolle; planen (Projekte, Kalender, Gewerke, Basispläne, Freigaben) dürfen Externe nie. Die Prüfung liegt im Trait `ScopesToOrganization`.

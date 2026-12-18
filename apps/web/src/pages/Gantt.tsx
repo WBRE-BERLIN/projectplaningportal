@@ -52,7 +52,8 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
     : null;
   const scroll = usePlanScroll(scroller, timeline, SIDE, zoom, setZoom);
   const dragging = useBarDrag({
-    enabled: canEdit && !busy,
+    // Not held back while a change is being saved: the next drag can begin at once.
+    enabled: canEdit,
     dayWidth,
     area,
     onDrop: (task, mode, days, target) => {
@@ -138,7 +139,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       return;
     }
     const start = parseDay(computed.tasks[task.id]?.early_start ?? '');
-    if (!canEdit || busy || task.kind === 'group' || start === null || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    if (!canEdit || task.kind === 'group' || start === null || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     const step = event.key === 'ArrowRight' ? 1 : -1;
     if (event.shiftKey) {
@@ -406,7 +407,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                     {/* The handles capture the pointer; move and release bubble to the bar's handlers. */}
                     {editable && (
                       <>
-                        <span className="tk-bar__grip" data-handle="resize" onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
+                        <span className="tk-bar__grip" data-handle="resize" title={t.plan.gripHint} onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
                         <span className="tk-bar__link" data-handle="link" title={t.gantt.linkFrom(task.name)} onPointerDown={(event) => dragging.begin(event, task, 'link')} />
                       </>
                     )}

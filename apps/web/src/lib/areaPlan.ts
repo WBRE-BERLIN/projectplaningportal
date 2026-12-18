@@ -40,6 +40,8 @@ export function buildAreas(
   computed: Record<string, ComputedTask | undefined>,
   visible: ReadonlySet<string> | null = null,
   collapsed: ReadonlySet<string> = new Set(),
+  /** The line each entry was on before. An entry stays on it while there is room, so moving one does not reshuffle the row. */
+  preferred: ReadonlyMap<string, number> = new Map(),
 ): AreaRow[] {
   const ids = new Set(tasks.map((task) => task.id));
   const direct = new Map<string | null, Task[]>();
@@ -59,15 +61,23 @@ export function buildAreas(
       })
       .filter((item): item is { task: Task; start: number; finish: number } => item !== null)
       .sort((a, b) => a.start - b.start || a.finish - b.finish || a.task.position - b.task.position || a.task.id.localeCompare(b.task.id));
-    // Greedy: the first line whose last entry has ended.
-    const lastOnLane: number[] = [];
-    const items = dated.map((item) => {
-      let lane = lastOnLane.findIndex((last) => last < item.start);
-      if (lane === -1) lane = lastOnLane.length;
+    // Greedy by start: the line the entry had before if it is free, else the first free one.
+    const lastOnLane: (number | undefined)[] = [];
+    const free = (lane: number, start: number) => {
+      const last = lastOnLane[lane];
+      return last === undefined || last < start;
+    };
+    const placed = dated.map((item) => {
+      const before = preferred.get(item.task.id);
+      let lane = before !== undefined && before >= 0 && before < dated.length && free(before, item.start) ? before : 0;
+      while (!free(lane, item.start)) lane++;
       lastOnLane[lane] = item.finish;
       return { ...item, lane };
     });
-    return { items, lanes: Math.max(1, lastOnLane.length) };
+    // Lines that ended up empty are closed, keeping the order of the others.
+    const used = [...new Set(placed.map((item) => item.lane))].sort((a, b) => a - b);
+    const items = placed.map((item) => ({ ...item, lane: used.indexOf(item.lane) }));
+    return { items, lanes: Math.max(1, used.length) };
   };
 
   const closed = visible === null ? collapsed : new Set<string>();
