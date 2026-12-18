@@ -8,7 +8,7 @@ import { planningRights } from './Projects';
 
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-/** The organization's trades: name and colour. */
+/** The organization's trades: name, colour and the waiting time that usually follows their work. */
 export function Trades({ session }: { session: Session }) {
   const rights = planningRights(session);
   const client = useQueryClient();
@@ -38,8 +38,12 @@ export function Trades({ session }: { session: Session }) {
     });
   }
 
+  function addStandard() {
+    run.mutate(() => api('POST', '/trades/standard'));
+  }
+
   return (
-    <div className="tk-stack" style={{ gap: 'var(--space-4)', maxWidth: 760 }}>
+    <div className="tk-stack" style={{ gap: 'var(--space-4)', maxWidth: 980 }}>
       <div>
         <h1 className="tk-h">{t.trades.title}</h1>
         <p className="tk-muted" style={{ margin: 0 }}>
@@ -52,6 +56,10 @@ export function Trades({ session }: { session: Session }) {
           <button className="tk-btn tk-btn--primary" disabled={run.isPending || name.trim() === ''}>
             <Icon name="plus" />
             {t.trades.add}
+          </button>
+          <button type="button" className="tk-btn" disabled={run.isPending} title={t.trades.standardHint} onClick={addStandard}>
+            <Icon name="trade" />
+            {t.trades.standard}
           </button>
         </form>
       )}
@@ -67,6 +75,7 @@ export function Trades({ session }: { session: Session }) {
               <tr>
                 <th>{t.trades.name}</th>
                 <th>{t.trades.color}</th>
+                <th title={t.trades.waitingHint}>{t.trades.waiting}</th>
                 {rights.canPlan && <th style={{ width: 1 }} />}
               </tr>
             </thead>
@@ -119,6 +128,37 @@ export function Trades({ session }: { session: Session }) {
                           <i style={{ ['--c' as string]: `var(--trade-${trade.color})` }} />
                         </span>
                       </span>
+                    )}
+                  </td>
+                  <td>
+                    {rights.canPlan ? (
+                      <span className="tk-row" style={{ flexWrap: 'nowrap', gap: 'var(--space-1)' }}>
+                        <CommitInput
+                          className="tk-input"
+                          style={{ width: 150 }}
+                          aria-label={`${t.trades.waitingName}: ${trade.name}`}
+                          placeholder={t.trades.waitingNone}
+                          maxLength={100}
+                          value={trade.waiting_name ?? ''}
+                          onCommit={(value) => run.mutate(() => api('PATCH', `/trades/${trade.id}`, value.trim() === '' ? { waiting_name: null, waiting_days: null } : { waiting_name: value.trim(), waiting_days: trade.waiting_days ?? 1 }))}
+                        />
+                        <CommitInput
+                          className="tk-input"
+                          style={{ width: 72 }}
+                          type="number"
+                          min={1}
+                          max={365}
+                          aria-label={`${t.trades.waitingDays}: ${trade.name}`}
+                          title={t.trades.waitingDays}
+                          value={trade.waiting_days === null ? '' : String(trade.waiting_days)}
+                          onCommit={(value) => run.mutate(() => api('PATCH', `/trades/${trade.id}`, value === '' ? { waiting_name: null, waiting_days: null } : { waiting_days: Number(value), waiting_name: trade.waiting_name ?? t.trades.waitingDefault }))}
+                        />
+                        <span className="tk-caption">{t.schedule.workdays}</span>
+                      </span>
+                    ) : trade.waiting_days ? (
+                      t.trades.waitingText(trade.waiting_name ?? t.trades.waitingDefault, trade.waiting_days)
+                    ) : (
+                      <span className="tk-muted">–</span>
                     )}
                   </td>
                   {rights.canPlan && (

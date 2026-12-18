@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Task;
 use App\Models\Trade;
+use App\Support\StandardTrades;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,33 @@ class TradeController extends Controller
         $trade = Trade::create($data + ['organization_id' => $membership->organization_id]);
 
         return response()->json(['trade' => $trade->toApi()], 201);
+    }
+
+    /**
+     * Adds the usual trades of a building project that the organization does not have yet (by
+     * name). A trade that exists keeps its name and colour; it only gets the usual waiting time
+     * if it has none.
+     */
+    public function standard(Request $request): JsonResponse
+    {
+        $membership = $this->requirePlanner($request);
+        $existing = Trade::query()->where('organization_id', $membership->organization_id)->get()
+            ->keyBy(fn (Trade $trade) => mb_strtolower($trade->name));
+        $created = 0;
+        $completed = 0;
+        foreach (StandardTrades::LIST as $standard) {
+            $waiting = ['waiting_name' => $standard['waiting'][0] ?? null, 'waiting_days' => $standard['waiting'][1] ?? null];
+            $trade = $existing->get(mb_strtolower($standard['name']));
+            if ($trade === null) {
+                Trade::create(['organization_id' => $membership->organization_id, 'name' => $standard['name'], 'color' => $standard['color']] + $waiting);
+                $created++;
+            } elseif ($trade->waiting_days === null && $waiting['waiting_days'] !== null) {
+                $trade->update($waiting);
+                $completed++;
+            }
+        }
+
+        return response()->json(['created' => $created, 'completed' => $completed], 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -66,7 +94,13 @@ class TradeController extends Controller
         $data = $request->validate([
             'name' => [$required ? 'required' : 'sometimes', 'string', 'max:100'],
             'color' => ['sometimes', 'integer', 'between:1,'.Trade::COLORS],
+            // Null: no waiting time follows work of this trade.
+            'waiting_days' => ['sometimes', 'nullable', 'integer', 'between:1,365'],
+            'waiting_name' => ['sometimes', 'nullable', 'string', 'max:100'],
         ]);
+        if (array_key_exists('waiting_name', $data)) {
+            $data['waiting_name'] = trim((string) $data['waiting_name']) ?: null;
+        }
         if (isset($data['name'])) {
             $data['name'] = trim($data['name']);
             $taken = Trade::query()->where('organization_id', $organizationId)->where('name', $data['name'])

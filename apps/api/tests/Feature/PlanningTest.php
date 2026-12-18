@@ -164,6 +164,52 @@ class PlanningTest extends TestCase
             ->assertJsonPath('tasks.1.id', $milestone)->assertJsonPath('tasks.1.is_waiting', false);
     }
 
+    public function test_standard_trades_are_added_once_and_know_their_waiting_time(): void
+    {
+        $this->actingAs($this->planner)->postJson('/api/trades', ['name' => 'estrich', 'color' => 1])->assertCreated();
+        $first = $this->postJson('/api/trades/standard')->assertCreated()->assertJsonPath('completed', 1)->json('created');
+        $this->assertGreaterThan(10, $first);
+        // Again: nothing new. The trade that was there keeps name and colour and got its waiting time.
+        $this->postJson('/api/trades/standard')->assertCreated()->assertJsonPath('created', 0)->assertJsonPath('completed', 0);
+        $trades = collect($this->getJson('/api/trades')->assertOk()->json('trades'))->keyBy('name');
+        $this->assertSame([1, 'Trockenzeit', 20], [$trades['estrich']['color'], $trades['estrich']['waiting_name'], $trades['estrich']['waiting_days']]);
+        $this->assertArrayNotHasKey('Estrich', $trades->all());
+        $this->assertSame(['Trockenzeit', 10], [$trades['Innenputz']['waiting_name'], $trades['Innenputz']['waiting_days']]);
+        $this->assertNull($trades['Elektro']['waiting_days']);
+
+        $this->patchJson('/api/trades/'.$trades['estrich']['id'], ['waiting_name' => ' Trockenzeit ', 'waiting_days' => 15])->assertOk()
+            ->assertJsonPath('trade.waiting_name', 'Trockenzeit')->assertJsonPath('trade.waiting_days', 15);
+        $this->patchJson('/api/trades/'.$trades['estrich']['id'], ['waiting_days' => 0])->assertStatus(422);
+        $this->actingAs($this->member(Role::Editor))->postJson('/api/trades/standard')->assertForbidden();
+    }
+
+    public function test_the_waiting_time_of_a_trade_is_put_between_a_task_and_what_follows_it(): void
+    {
+        ['schedule' => $schedule] = $this->project();
+        $estrich = $this->postJson('/api/trades', ['name' => 'Estrich', 'color' => 2, 'waiting_name' => 'Trockenzeit', 'waiting_days' => 10])->assertCreated()->json('trade.id');
+        $elektro = $this->postJson('/api/trades', ['name' => 'Elektro', 'color' => 5])->assertCreated()->json('trade.id');
+        $screed = $this->task($schedule, ['kind' => 'task', 'name' => 'Estrich', 'duration_days' => 5, 'trade_id' => $estrich]);
+        $floor = $this->task($schedule, ['kind' => 'task', 'name' => 'Bodenbelag', 'duration_days' => 2]);
+        $cables = $this->task($schedule, ['kind' => 'task', 'name' => 'Kabel', 'duration_days' => 2, 'trade_id' => $elektro]);
+        $this->postJson("/api/schedules/$schedule/dependencies", ['predecessor_id' => $screed, 'successor_id' => $floor])->assertCreated();
+
+        $waiting = $this->postJson("/api/tasks/$screed/waiting")->assertCreated()
+            ->assertJsonPath('task.name', 'Trockenzeit')->assertJsonPath('task.is_waiting', true)
+            ->assertJsonPath('task.duration_days', 10)->assertJsonPath('task.trade_id', null)->assertJsonPath('task.position', 1)->json('task.id');
+
+        $plan = $this->getJson("/api/schedules/$schedule")->assertOk();
+        $links = collect($plan->json('dependencies'))->map(fn (array $d) => [$d['predecessor_id'], $d['successor_id']])->all();
+        $this->assertEqualsCanonicalizing([[$screed, $waiting], [$waiting, $floor]], $links);
+        // Project start Monday 2027-03-01: screed five days, drying ten, then the floor.
+        $plan->assertJsonPath("computed.tasks.$waiting.early_start", '2027-03-08')->assertJsonPath("computed.tasks.$floor.early_start", '2027-03-22');
+
+        // Nothing to add for a trade without a waiting time, for a waiting time, or without a trade.
+        $this->postJson("/api/tasks/$cables/waiting")->assertStatus(422)->assertJsonPath('message', 'no_waiting_time');
+        $this->postJson("/api/tasks/$waiting/waiting")->assertStatus(422);
+        $this->postJson("/api/tasks/$floor/waiting")->assertStatus(422);
+        $this->actingAs($this->member(Role::Viewer))->postJson("/api/tasks/$screed/waiting")->assertForbidden();
+    }
+
     public function test_tasks_can_only_be_placed_below_groups_of_the_same_schedule(): void
     {
         $ids = $this->project();

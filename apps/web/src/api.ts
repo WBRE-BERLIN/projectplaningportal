@@ -118,6 +118,9 @@ export interface Trade {
   name: string;
   /** Number of the colour in the UI kit, 1 … 8. */
   color: number;
+  /** The waiting time that usually follows work of this trade, as a suggestion; null: none. */
+  waiting_name: string | null;
+  waiting_days: number | null;
 }
 
 export interface Task {

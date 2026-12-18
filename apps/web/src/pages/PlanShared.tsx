@@ -437,6 +437,9 @@ export function TaskDialog({
   const predecessors = data.dependencies.filter((dependency) => dependency.successor_id === task.id).length;
   const trade = trades.find((option) => option.id === task.trade_id);
   const overrun = dates?.deadline_overrun_days ?? 0;
+  // The trade's usual waiting time is offered until one follows this task.
+  const waits = data.dependencies.some((dependency) => dependency.predecessor_id === task.id && data.tasks.find((other) => other.id === dependency.successor_id)?.is_waiting);
+  const offer = canEdit && task.kind === 'task' && !task.is_waiting && trade?.waiting_days && !waits ? trade : null;
 
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -547,6 +550,14 @@ export function TaskDialog({
                   <span>{trade?.name ?? t.schedule.noTrade}</span>
                 )}
               </label>
+              {offer && (
+                <div>
+                  <button className="tk-btn" disabled={busy} title={t.plan.addWaitingHint(offer.name)} data-testid="add-waiting" onClick={() => change(() => api('POST', `/tasks/${task.id}/waiting`))}>
+                    <Icon name="clock" />
+                    {t.plan.addWaiting(offer.waiting_name ?? t.trades.waitingDefault, offer.waiting_days ?? 1)}
+                  </button>
+                </div>
+              )}
               <div className="tk-field">
                 <span className="tk-label">{t.progress.col}</span>
                 {!reports ? (

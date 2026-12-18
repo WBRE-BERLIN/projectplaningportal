@@ -1,2 +1,2 @@
 /** Current release. Codenames and their order: docs/releases.md. */
-export const release = { version: '0.10', codename: 'van Burik' } as const;
+export const release = { version: '0.11', codename: 'Šimunić' } as const;
