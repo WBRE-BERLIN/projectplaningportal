@@ -102,6 +102,54 @@ class TaskController extends Controller
         return response()->json(['task' => $task->toApi(), 'version' => $version]);
     }
 
+    /**
+     * Adds the waiting time the task's trade usually needs (screed: drying) right after the task:
+     * a waiting task of the trade's usual length, linked finish-to-start. What followed the end
+     * of the task now follows the end of the waiting time.
+     */
+    public function addWaiting(Request $request, string $id): JsonResponse
+    {
+        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        $trade = $task->trade_id ? Trade::query()->where('organization_id', $task->organization_id)->find($task->trade_id) : null;
+        abort_unless($task->kind === TaskKind::Task && ! $task->is_waiting && $trade?->waiting_days, 422, 'no_waiting_time');
+
+        [$waiting, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($task, $trade) {
+            $waiting = Task::create([
+                'organization_id' => $schedule->organization_id,
+                'schedule_id' => $schedule->id,
+                'parent_id' => $task->parent_id,
+                'kind' => TaskKind::Task,
+                'name' => $trade->waiting_name ?: 'Wartezeit',
+                'position' => 0,
+                'start_date' => null,
+                'duration_days' => $trade->waiting_days,
+                'is_contractual' => false,
+                'is_waiting' => true,
+                'trade_id' => null,
+            ]);
+            // Directly below the task it belongs to.
+            $siblings = $this->siblings($schedule, $task->parent_id)->reject(fn (Task $t) => $t->id === $waiting->id)->values();
+            $siblings->splice($siblings->search(fn (Task $t) => $t->id === $task->id) + 1, 0, [$waiting]);
+            $this->renumber($siblings);
+
+            // Whatever waited for the end of the task waits for the end of the waiting time.
+            Dependency::query()->where('schedule_id', $schedule->id)->where('predecessor_id', $task->id)
+                ->whereIn('type', ['FS', 'FF'])->update(['predecessor_id' => $waiting->id]);
+            Dependency::create([
+                'organization_id' => $schedule->organization_id,
+                'schedule_id' => $schedule->id,
+                'predecessor_id' => $task->id,
+                'successor_id' => $waiting->id,
+                'type' => 'FS',
+                'lag_days' => 0,
+            ]);
+
+            return ['task.created', $waiting->toApi() + ['after' => $task->id], $waiting];
+        });
+
+        return response()->json(['task' => $waiting->toApi(), 'version' => $version], 201);
+    }
+
     /** Puts a task below another group (or the top level) at a position among its new siblings. */
     public function move(Request $request, string $id): JsonResponse
     {

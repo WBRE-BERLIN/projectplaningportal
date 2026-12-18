@@ -59,6 +59,7 @@ Route::prefix('api')->group(function () {
             Route::patch('/tasks/{id}', [TaskController::class, 'update']);
             Route::patch('/tasks/{id}/progress', [TaskController::class, 'progress']);
             Route::post('/tasks/{id}/move', [TaskController::class, 'move']);
+            Route::post('/tasks/{id}/waiting', [TaskController::class, 'addWaiting']);
             Route::post('/schedules/{scheduleId}/baselines', [BaselineController::class, 'store']);
             Route::delete('/baselines/{id}', [BaselineController::class, 'destroy']);
             Route::get('/projects/{projectId}/access', [ProjectAccessController::class, 'index']);
@@ -72,6 +73,7 @@ Route::prefix('api')->group(function () {
             Route::delete('/closures/{id}', [ClosureController::class, 'destroy']);
             Route::get('/trades', [TradeController::class, 'index']);
             Route::post('/trades', [TradeController::class, 'store']);
+            Route::post('/trades/standard', [TradeController::class, 'standard']);
             Route::patch('/trades/{id}', [TradeController::class, 'update']);
             Route::delete('/trades/{id}', [TradeController::class, 'destroy']);
             Route::get('/schedules/{scheduleId}/reports', [StatusReportController::class, 'index']);

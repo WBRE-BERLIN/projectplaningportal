@@ -127,6 +127,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Änderungen an Plänen werden als Ereignisse protokolliert (`ScheduleEvent`), damit Audit-Log, Zeitreise und Soll-Ist möglich sind.
 - Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
+- Ein Gewerk kann die Wartezeit nennen, die üblicherweise auf seine Arbeit folgt (`trades.waiting_name`, `waiting_days`; Richtwerte der Standardgewerke in `App\Support\StandardTrades`). `POST /api/tasks/{id}/waiting` setzt sie hinter den Vorgang und hängt dessen Nachfolger um. Nichts davon geschieht von selbst.
 - Eine Wartezeit (`tasks.is_waiting`, z. B. Trockenzeit) ist ein Vorgang ohne Gewerk: Die Engine rechnet sie wie jeden Vorgang, die Auslastung zählt sie nicht.
 - Änderungen im Plan erscheinen sofort: `apps/web/src/lib/localPlan.ts` rechnet mit der TypeScript-Engine vor und schreibt das Ergebnis in den Abfrage-Cache; die Antwort des Servers ersetzt es. Neu geladen wird erst, wenn keine Änderung mehr unterwegs ist. Maßgeblich bleibt der Server.
 - Rückgängig/Wiederholen läuft im Browser (`apps/web/src/lib/undo.ts`): Es nimmt nur die eigenen Änderungen an Vorgängen und Verknüpfungen zurück und schickt dafür die Gegenänderung an den Server; Anlegen und Löschen gehören nicht dazu.
