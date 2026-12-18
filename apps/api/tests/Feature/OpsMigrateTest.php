@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\InvitationMail;
 use App\Models\Invitation;
 use App\Models\Organization;
+use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -79,5 +80,34 @@ class OpsMigrateTest extends TestCase
         $response = $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertStatus(500);
 
         $this->assertStringContainsString('Migration failed:', $response->getContent());
+    }
+
+    public function test_changed_admin_address_gets_a_new_invitation_while_nobody_is_a_member(): void
+    {
+        Mail::fake();
+        config(['takto.ops_token' => 'right-token', 'takto.bootstrap' => ['organization' => 'WBRE Berlin', 'admin_email' => 'old@example.test']]);
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        config(['takto.bootstrap.admin_email' => 'new@example.test']);
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        $this->assertSame(1, Organization::count());
+        $this->assertSame(['new@example.test'], Invitation::query()->open()->pluck('email')->all());
+        Mail::assertSent(InvitationMail::class, 2);
+    }
+
+    public function test_no_new_admin_invitation_once_somebody_is_a_member(): void
+    {
+        Mail::fake();
+        config(['takto.ops_token' => 'right-token', 'takto.bootstrap' => ['organization' => 'WBRE Berlin', 'admin_email' => 'old@example.test']]);
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+        Organization::first()->memberships()->create(['user_id' => User::factory()->create()->id, 'role' => 'admin']);
+
+        config(['takto.bootstrap.admin_email' => 'new@example.test']);
+        $this->post('/ops/migrate', [], ['Authorization' => 'Bearer right-token'])->assertOk();
+
+        $this->assertSame(0, Invitation::where('email', 'new@example.test')->count());
+        Mail::assertSent(InvitationMail::class, 1);
     }
 }

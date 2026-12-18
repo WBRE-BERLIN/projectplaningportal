@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ops;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\Membership;
 use App\Models\Organization;
 use App\Support\Invitations;
 use Illuminate\Http\Request;
@@ -56,8 +57,11 @@ class MigrateController extends Controller
     {
         $name = config('takto.bootstrap.organization');
         $email = config('takto.bootstrap.admin_email');
-        if (blank($name) || blank($email) || Organization::query()->exists()) {
+        if (blank($name) || blank($email)) {
             return '';
+        }
+        if (Organization::query()->exists()) {
+            return $this->reissueAdminInvitation($invitations, $email);
         }
 
         $organization = Organization::create(['name' => $name]);
@@ -70,5 +74,27 @@ class MigrateController extends Controller
         }
 
         return "First organization created, admin invitation sent by e-mail.\n";
+    }
+
+    /**
+     * Recovery while nobody has got in yet: if the configured admin address changed (or its
+     * invitation expired), the old invitations are withdrawn and a new one is e-mailed.
+     */
+    private function reissueAdminInvitation(Invitations $invitations, string $email): string
+    {
+        if (Membership::query()->exists()) {
+            return '';
+        }
+
+        $organization = Organization::query()->oldest()->firstOrFail();
+        $open = $organization->invitations()->open();
+        if ((clone $open)->whereRaw('lower(email) = ?', [mb_strtolower($email)])->exists()) {
+            return '';
+        }
+
+        $invitations->invite($organization, $email, Role::Admin, false, null);
+        $open->whereRaw('lower(email) <> ?', [mb_strtolower($email)])->delete();
+
+        return "No member yet: admin invitation sent to the configured address, earlier invitations withdrawn.\n";
     }
 }

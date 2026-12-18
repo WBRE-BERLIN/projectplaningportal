@@ -6,7 +6,7 @@ Einzeln übertragen sind die rund 7.500 Dateien zu langsam und brechen ab. Beim 
 Code-Ordner ersetzt; `.env` und die Daten in `storage/` bleiben erhalten. Auf dem Server wird nichts installiert und kein Befehl ausgeführt; die
 Datenbank-Migrationen stößt die Pipeline über einen geschützten Aufruf (`POST /ops/migrate`) an.
 
-Stand: eingerichtet, aber noch nie gegen den echten Server gelaufen.
+Stand: läuft; erstes erfolgreiches Ausrollen am 18.12.2026.
 
 ## Einmalig im KAS (all-inkl)
 
@@ -105,8 +105,9 @@ Der erste Lauf lädt alle Abhängigkeiten hoch und dauert deutlich länger als d
 Beim ersten Ausrollen legt die Anwendung die Organisation aus `TAKTO_BOOTSTRAP_ORGANIZATION` an und
 schickt eine Admin-Einladung an `TAKTO_BOOTSTRAP_ADMIN_EMAIL`. Der Link kommt nur per E-Mail und steht
 nicht im Protokoll der Pipeline. Schlägt der Versand fehl, bricht das Ausrollen mit einem Fehler ab und
-versucht es beim nächsten Lauf erneut – dann die `MAIL_…`-Werte prüfen. Sobald eine Organisation
-existiert, werden die beiden Werte ignoriert.
+versucht es beim nächsten Lauf erneut – dann die `MAIL_…`-Werte prüfen. Solange noch niemand Mitglied ist, lässt sich die Adresse korrigieren: `TAKTO_BOOTSTRAP_ADMIN_EMAIL`
+in `PRODUCTION_ENV` ändern und neu ausrollen – die alte Einladung wird zurückgezogen, die neue
+verschickt. Sobald das erste Mitglied existiert, werden die beiden Werte ignoriert.
 
 ## Was noch fehlt
 
