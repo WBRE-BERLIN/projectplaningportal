@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../api';
-import { buildRows, moveTargets } from './taskTree';
+import { buildRows, filterTasks, isFiltering, moveTargets, NO_FILTER } from './taskTree';
 
 function task(id: string, parent_id: string | null, position: number, kind: Task['kind'] = 'task'): Task {
   return { id, parent_id, kind, name: id, position, start_date: null, duration_days: null, is_contractual: false, trade_id: null };
@@ -58,5 +58,33 @@ describe('moveTargets', () => {
     expect(moveTargets(row('leaf'), tasks).outdent).toEqual({ parent_id: 'g', position: 2 });
     expect(moveTargets(row('g1'), tasks).outdent).toEqual({ parent_id: null, position: 2 });
     expect(moveTargets(row('a'), tasks).outdent).toBeNull();
+  });
+});
+
+describe('filterTasks', () => {
+  const computed = { leaf: { critical: true }, a: { critical: false } } as unknown as Parameters<typeof filterTasks>[1];
+  const withTrade = tasks.map((t) => (t.id === 'leaf' || t.id === 'c' ? { ...t, trade_id: 'roh' } : t));
+
+  it('returns null when nothing is filtered', () => {
+    expect(filterTasks(tasks, computed, NO_FILTER)).toBeNull();
+    expect(isFiltering({ ...NO_FILTER, text: '  ' })).toBe(false);
+  });
+
+  it('keeps the groups above a match and the numbering of the whole plan', () => {
+    const visible = filterTasks(withTrade, computed, { ...NO_FILTER, trade: 'roh' });
+    expect([...(visible ?? [])].sort()).toEqual(['c', 'g', 'g2', 'leaf']);
+    expect(buildRows(withTrade, new Set(), visible).map((r) => `${r.number} ${r.task.id}`)).toEqual(['2 g', '2.2 g2', '2.2.1 leaf', '3 c']);
+  });
+
+  it('finds entries without a trade, by name in any case, and without float', () => {
+    expect([...(filterTasks(withTrade, computed, { ...NO_FILTER, trade: 'none' }) ?? [])].sort()).toEqual(['a', 'g', 'g1']);
+    expect([...(filterTasks(tasks, computed, { ...NO_FILTER, text: 'G1' }) ?? [])].sort()).toEqual(['g', 'g1']);
+    expect([...(filterTasks(tasks, computed, { ...NO_FILTER, critical: true }) ?? [])].sort()).toEqual(['g', 'g2', 'leaf']);
+    expect(filterTasks(withTrade, computed, { text: 'a', trade: 'roh', critical: true })).toEqual(new Set(['g', 'g2', 'leaf']));
+  });
+
+  it('matches a group by name only when nothing else is asked for', () => {
+    expect([...(filterTasks(tasks, computed, { ...NO_FILTER, text: 'g2' }) ?? [])].sort()).toEqual(['g', 'g2']);
+    expect(filterTasks(tasks, computed, { text: 'g2', trade: 'none', critical: false })?.size).toBe(0);
   });
 });

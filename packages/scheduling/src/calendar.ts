@@ -84,6 +84,11 @@ export class WorkCalendar {
     return formatDay(this.dayOf(index));
   }
 
+  /** Index of the last working day on or before this day; -1 if there is none since the project start. */
+  indexOnOrBefore(day: number): number {
+    return this.indexOnOrAfter(day + 1) - 1;
+  }
+
   /** Index of the first working day on or after this day; days before the project start give 0. */
   indexOnOrAfter(day: number): number {
     if (day <= this.originDay) return 0;

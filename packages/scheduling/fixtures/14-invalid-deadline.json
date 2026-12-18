@@ -1,0 +1,36 @@
+{
+  "description": "A deadline that is no date makes the task invalid.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null,
+        "deadline": "2027-02-30"
+      }
+    ],
+    "dependencies": []
+  },
+  "expected": {
+    "ok": false,
+    "errors": [
+      {
+        "code": "invalid_task",
+        "taskId": "A"
+      }
+    ]
+  }
+}

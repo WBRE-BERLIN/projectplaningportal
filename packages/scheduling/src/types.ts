@@ -20,6 +20,12 @@ export interface TaskInput {
   durationDays: number | null;
   /** "Start no earlier than". Null means as early as possible. Ignored for groups. */
   startNoEarlierThan: IsoDate | null;
+  /**
+   * Date by which the entry must be finished (a contractual date). It does not move the entry;
+   * it limits the late dates, so float is counted against it and can become negative.
+   * Missing or null: none. Ignored for groups.
+   */
+  deadline?: IsoDate | null;
 }
 
 export interface DependencyInput {
@@ -53,13 +59,17 @@ export interface TaskResult {
   /** Null only for a group without tasks or milestones below it. */
   earlyStart: IsoDate | null;
   earlyFinish: IsoDate | null;
-  /** Late dates and free float are not defined for groups. */
+  /** Late dates and free float are not defined for groups. Late dates never lie before the project start. */
   lateStart: IsoDate | null;
   lateFinish: IsoDate | null;
-  /** Working days. For a group: the smallest total float below it. */
+  /** Working days. For a group: the smallest total float below it. Negative if a deadline cannot be kept. */
   totalFloatDays: number | null;
+  /** Never negative and never more than the total float. */
   freeFloatDays: number | null;
+  /** Total float of zero or less. */
   critical: boolean;
+  /** Working days the early finish lies after the entry's deadline; 0 if it is kept, null without a deadline. */
+  deadlineOverrunDays: number | null;
 }
 
 export type ScheduleError =

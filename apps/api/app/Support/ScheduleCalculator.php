@@ -35,6 +35,8 @@ class ScheduleCalculator
                 'parentId' => $task->parent_id,
                 'durationDays' => $task->duration_days,
                 'startNoEarlierThan' => $task->start_date,
+                // A contractual milestone is fixed on its date: not earlier, and late is a violation.
+                'deadline' => $task->is_contractual ? $task->start_date : null,
             ])->all(),
             'dependencies' => $dependencies->map(fn (Dependency $dependency) => [
                 'id' => $dependency->id,
@@ -68,6 +70,7 @@ class ScheduleCalculator
                 'total_float_days' => $task['totalFloatDays'],
                 'free_float_days' => $task['freeFloatDays'],
                 'critical' => $task['critical'],
+                'deadline_overrun_days' => $task['deadlineOverrunDays'],
             ];
         }
 

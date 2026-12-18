@@ -7,6 +7,7 @@ import { Home } from './pages/Home';
 import { InviteAccept } from './pages/InviteAccept';
 import { Login, safeNext } from './pages/Login';
 import { Members } from './pages/Members';
+import { ForgotPassword, ResetPassword } from './pages/PasswordReset';
 import { ProjectPage } from './pages/ProjectPage';
 import { Trades } from './pages/Trades';
 import { useSession } from './session';
@@ -33,6 +34,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/einladung/:token" element={<InviteAccept />} />
+      <Route path="/passwort-vergessen" element={<ForgotPassword />} />
+      <Route path="/passwort-zuruecksetzen/:token" element={<ResetPassword />} />
       <Route path="/login" element={current ? <Navigate to={safeNext(next)} replace /> : <Login />} />
       {current ? (
         <Route element={<Shell session={current} />}>

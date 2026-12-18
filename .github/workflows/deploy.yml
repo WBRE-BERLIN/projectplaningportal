@@ -56,9 +56,12 @@ jobs:
         working-directory: apps/api
         run: |
           # One archive instead of thousands of single FTP transfers; the server's .env is not touched.
+          # The PDF export uses only DejaVu Sans; the other fonts of TCPDF would add about 20 MB.
+          find vendor/tecnickcom/tcpdf/fonts -mindepth 1 -maxdepth 1 ! -name 'dejavusans.*' ! -name 'dejavusansb.*' ! -name 'helvetica*.php' -exec rm -rf {} +
+          rm -rf vendor/tecnickcom/tcpdf/examples vendor/tecnickcom/tcpdf/tools
           zip -qr "$RUNNER_TEMP/release.zip" . \
             -x '.env' -x '.env.*' -x '.git*' -x '*/.git*' -x 'tests/*' -x 'phpunit.xml' \
-            -x 'storage/logs/*.log' -x 'database/*.sqlite'
+            -x 'storage/logs/*.log' -x 'database/*.sqlite' -x 'storage/app/private/exports/*'
           ls -lh "$RUNNER_TEMP/release.zip"
 
       - name: Upload release

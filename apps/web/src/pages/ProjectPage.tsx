@@ -4,10 +4,12 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { api, ApiError, type Project, type Session } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, t } from '../i18n/de';
+import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
 import { CalendarDialog } from './CalendarDialog';
 import { Gantt } from './Gantt';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
+import { ExportButtons, FilterBar } from './ScheduleTools';
 
 export function ProjectPage({ session }: { session: Session }) {
   const { projectId = '', scheduleId } = useParams();
@@ -20,6 +22,8 @@ export function ProjectPage({ session }: { session: Session }) {
   const [search, setSearch] = useSearchParams();
   const view = search.get('ansicht') === 'gantt' ? 'gantt' : 'table';
   const [error, setError] = useState<string | null>(null);
+  // Kept here so the filter stays when switching between table and Gantt.
+  const [filter, setFilter] = useState<TaskFilter>(NO_FILTER);
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
   const refresh = () =>
@@ -149,18 +153,24 @@ export function ProjectPage({ session }: { session: Session }) {
         )}
       </div>
       <ErrorMessage>{error}</ErrorMessage>
-      <div className="tk-seg" role="group" aria-label={t.schedule.view}>
-        <button aria-pressed={view === 'table'} onClick={() => setSearch({}, { replace: true })}>
-          {t.schedule.viewTable}
-        </button>
-        <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
-          {t.schedule.viewGantt}
-        </button>
+      <div className="tk-row tk-row--between">
+        <div className="tk-row">
+          <div className="tk-seg" role="group" aria-label={t.schedule.view}>
+            <button aria-pressed={view === 'table'} onClick={() => setSearch({}, { replace: true })}>
+              {t.schedule.viewTable}
+            </button>
+            <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
+              {t.schedule.viewGantt}
+            </button>
+          </div>
+          <FilterBar filter={filter} onChange={setFilter} />
+        </div>
+        <ExportButtons scheduleId={current.id} />
       </div>
       {view === 'gantt' ? (
-        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} />
       ) : (
-        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} />
       )}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
       {editing && (

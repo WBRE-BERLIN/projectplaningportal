@@ -10,6 +10,8 @@ interface Node {
   duration: number;
   /** Earliest point allowed by project start and the task's own "start no earlier than". */
   floor: number;
+  /** Latest finish point allowed by the task's deadline, or null. */
+  limit: number | null;
   incoming: DependencyInput[];
   outgoing: DependencyInput[];
   es: number;
@@ -32,6 +34,9 @@ interface Node {
  * the end of a working day and is dated on that day (a milestone after a task that ends on
  * Friday is on Friday). Otherwise it marks the beginning of its day.
  *
+ * A deadline does not move anything. It caps the late finish in the backward pass, so total float
+ * is counted against it; an entry that cannot keep it gets negative float and an overrun.
+ *
  * Invalid input and cycles are reported as errors; nothing is repaired silently.
  */
 export function calculateSchedule(input: ScheduleInput): ScheduleResult {
@@ -53,7 +58,9 @@ export function calculateSchedule(input: ScheduleInput): ScheduleResult {
     const start = task.startNoEarlierThan === null ? null : parseDay(task.startNoEarlierThan);
     const durationOk = task.kind !== 'task' || (Number.isInteger(task.durationDays) && task.durationDays! >= 1 && task.durationDays! <= MAX_DURATION);
     const startOk = task.kind === 'group' || task.startNoEarlierThan === null || start !== null;
-    if (typeof task.id !== 'string' || task.id === '' || byId.has(task.id) || !KINDS.has(task.kind) || !durationOk || !startOk) {
+    const deadline = task.deadline === null || task.deadline === undefined ? null : parseDay(task.deadline);
+    const deadlineOk = task.kind === 'group' || task.deadline === null || task.deadline === undefined || deadline !== null;
+    if (typeof task.id !== 'string' || task.id === '' || byId.has(task.id) || !KINDS.has(task.kind) || !durationOk || !startOk || !deadlineOk) {
       errors.push({ code: 'invalid_task', taskId: String(task.id) });
       continue;
     }
@@ -63,6 +70,8 @@ export function calculateSchedule(input: ScheduleInput): ScheduleResult {
         task,
         duration: task.kind === 'milestone' ? 0 : task.durationDays!,
         floor: start === null ? 0 : calendar.indexOnOrAfter(start),
+        // The end of the last working day on or before the deadline.
+        limit: deadline === null ? null : calendar.indexOnOrBefore(deadline) + 1,
         incoming: [],
         outgoing: [],
         es: 0,
@@ -155,10 +164,10 @@ export function calculateSchedule(input: ScheduleInput): ScheduleResult {
     if (node.ef > end) end = node.ef;
   }
 
-  // Backward pass: latest points that keep the project finish.
+  // Backward pass: latest points that keep the project finish and every deadline.
   for (let i = order.length - 1; i >= 0; i--) {
     const node = order[i];
-    let lf = end;
+    let lf = node.limit !== null && node.limit < end ? node.limit : end;
     for (const dependency of node.outgoing) {
       const successor = nodes.get(dependency.successorId)!;
       const to = dependency.type === 'FS' || dependency.type === 'SS' ? successor.ls : successor.lf;
@@ -183,22 +192,25 @@ export function calculateSchedule(input: ScheduleInput): ScheduleResult {
     const milestone = node.duration === 0;
     // A milestone pushed by predecessors is dated on the working day that ends at its point.
     const endOfDay = milestone && node.es > node.floor;
-    const startDate = (point: number) => calendar.dateOf(endOfDay ? point - 1 : point);
-    const finishDate = (point: number) => (milestone ? startDate(point) : calendar.dateOf(point - 1));
+    // Late points can lie before the project start when a deadline cannot be kept; dates do not.
+    const startDate = (point: number) => calendar.dateOf(Math.max(0, endOfDay ? point - 1 : point));
+    const finishDate = (point: number) => (milestone ? startDate(point) : calendar.dateOf(Math.max(0, point - 1)));
+    const total = node.ls - node.es;
     results.set(node.task.id, {
       id: node.task.id,
       earlyStart: startDate(node.es),
       earlyFinish: finishDate(node.ef),
       lateStart: startDate(node.ls),
       lateFinish: finishDate(node.lf),
-      totalFloatDays: node.ls - node.es,
-      freeFloatDays: free,
-      critical: node.ls === node.es,
+      totalFloatDays: total,
+      freeFloatDays: Math.max(0, Math.min(free, total)),
+      critical: total <= 0,
+      deadlineOverrunDays: node.limit === null ? null : Math.max(0, node.ef - node.limit),
     });
   }
 
   // Groups span what lies below them. Children first: deepest groups are folded into their parents.
-  const empty = (id: string): TaskResult => ({ id, earlyStart: null, earlyFinish: null, lateStart: null, lateFinish: null, totalFloatDays: null, freeFloatDays: null, critical: false });
+  const empty = (id: string): TaskResult => ({ id, earlyStart: null, earlyFinish: null, lateStart: null, lateFinish: null, totalFloatDays: null, freeFloatDays: null, critical: false, deadlineOverrunDays: null });
   const depth = (task: TaskInput): number => (task.parentId === null ? 0 : 1 + depth(byId.get(task.parentId)!));
   for (const task of byId.values()) if (task.kind === 'group') results.set(task.id, empty(task.id));
   const deepestFirst = [...byId.values()].map((task) => ({ task, depth: depth(task) })).sort((a, b) => b.depth - a.depth);

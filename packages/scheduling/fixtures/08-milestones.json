@@ -92,7 +92,8 @@
         "lateFinish": "2027-03-01",
         "totalFloatDays": 0,
         "freeFloatDays": 0,
-        "critical": true
+        "critical": true,
+        "deadlineOverrunDays": null
       },
       {
         "id": "A",
@@ -102,7 +103,8 @@
         "lateFinish": "2027-03-02",
         "totalFloatDays": 0,
         "freeFloatDays": 0,
-        "critical": true
+        "critical": true,
+        "deadlineOverrunDays": null
       },
       {
         "id": "M1",
@@ -112,7 +114,8 @@
         "lateFinish": "2027-03-03",
         "totalFloatDays": 1,
         "freeFloatDays": 0,
-        "critical": false
+        "critical": false,
+        "deadlineOverrunDays": null
       },
       {
         "id": "B",
@@ -122,7 +125,8 @@
         "lateFinish": "2027-03-04",
         "totalFloatDays": 1,
         "freeFloatDays": 1,
-        "critical": false
+        "critical": false,
+        "deadlineOverrunDays": null
       },
       {
         "id": "M2",
@@ -132,7 +136,8 @@
         "lateFinish": "2027-03-04",
         "totalFloatDays": 0,
         "freeFloatDays": 0,
-        "critical": true
+        "critical": true,
+        "deadlineOverrunDays": null
       }
     ]
   }

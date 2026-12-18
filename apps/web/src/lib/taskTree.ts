@@ -1,4 +1,4 @@
-import type { Task } from '../api';
+import type { ComputedTask, Task } from '../api';
 
 export interface TaskRow {
   task: Task;
@@ -15,9 +15,10 @@ export interface TaskRow {
 /**
  * Turns the flat task list of a schedule into display rows: depth-first, siblings by position.
  * Entries below a collapsed group are left out. An entry whose parent is missing is shown at
- * the top level rather than hidden.
+ * the top level rather than hidden. With `visible`, only these entries become rows; numbers,
+ * siblings and counts still describe the whole plan.
  */
-export function buildRows(tasks: Task[], collapsed: ReadonlySet<string> = new Set()): TaskRow[] {
+export function buildRows(tasks: Task[], collapsed: ReadonlySet<string> = new Set(), visible: ReadonlySet<string> | null = null): TaskRow[] {
   const ids = new Set(tasks.map((t) => t.id));
   const children = new Map<string | null, Task[]>();
   for (const task of tasks) {
@@ -36,7 +37,7 @@ export function buildRows(tasks: Task[], collapsed: ReadonlySet<string> = new Se
     siblings.forEach((task, index) => {
       if (seen.has(task.id)) return; // defensive: never loop on corrupt data
       const number = prefix + (index + 1);
-      rows.push({ task, depth, number, siblings, index, descendants: countBelow(task.id) });
+      if (visible === null || visible.has(task.id)) rows.push({ task, depth, number, siblings, index, descendants: countBelow(task.id) });
       if (!collapsed.has(task.id)) visit(task.id, depth + 1, number + '.', new Set(seen).add(task.id));
     });
   };
@@ -63,4 +64,41 @@ export function moveTargets(row: TaskRow, tasks: Task[]): Record<'up' | 'down' |
     // To the parent's level, directly after the parent.
     outdent: parent ? { parent_id: parent.parent_id, position: parent.position + 1 } : null,
   };
+}
+
+export interface TaskFilter {
+  /** Part of the name, any case. */
+  text: string;
+  /** '' = every trade, 'none' = entries without a trade, otherwise the id of a trade. */
+  trade: string;
+  /** Only entries without float. */
+  critical: boolean;
+}
+
+export const NO_FILTER: TaskFilter = { text: '', trade: '', critical: false };
+
+export function isFiltering(filter: TaskFilter): boolean {
+  return filter.text.trim() !== '' || filter.trade !== '' || filter.critical;
+}
+
+/**
+ * The entries a filter leaves visible: every match plus the groups above it, so the structure
+ * stays readable. Groups have neither trade nor float; they match by name only, and only when
+ * the name is all that is asked for. Returns null when nothing is filtered.
+ */
+export function filterTasks(tasks: Task[], computed: Record<string, ComputedTask | undefined>, filter: TaskFilter): Set<string> | null {
+  if (!isFiltering(filter)) return null;
+  const text = filter.text.trim().toLocaleLowerCase('de');
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const visible = new Set<string>();
+  for (const task of tasks) {
+    if (text !== '' && !task.name.toLocaleLowerCase('de').includes(text)) continue;
+    if (task.kind === 'group' && (filter.trade !== '' || filter.critical)) continue;
+    if (filter.trade !== '' && (filter.trade === 'none' ? task.trade_id !== null : task.trade_id !== filter.trade)) continue;
+    if (filter.critical && !computed[task.id]?.critical) continue;
+    for (let current: Task | undefined = task; current && !visible.has(current.id); current = current.parent_id ? byId.get(current.parent_id) : undefined) {
+      visible.add(current.id);
+    }
+  }
+  return visible;
 }

@@ -5,8 +5,9 @@ import { api, ApiError, type ScheduleData, type Task, type Trade } from '../api'
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { isoWeek, linkPath, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
-import { buildRows } from '../lib/taskTree';
+import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
+import { DeadlineBanner } from './ScheduleTools';
 
 type Zoom = 'day' | 'week' | 'month';
 const DAY_WIDTH: Record<Zoom, number> = { day: 28, week: 12, month: 4 };
@@ -34,7 +35,7 @@ function todayDay(): number {
  * Gantt chart of a schedule. All dates come from the engine on the server; dragging only sends
  * a new start date, duration or link and then reloads.
  */
-export function Gantt({ scheduleId, canEdit }: { scheduleId: string; canEdit: boolean }) {
+export function Gantt({ scheduleId, canEdit, filter }: { scheduleId: string; canEdit: boolean; filter: TaskFilter }) {
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
   const schedule = useQuery({ queryKey: key, queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}`) });
@@ -75,7 +76,9 @@ export function Gantt({ scheduleId, canEdit }: { scheduleId: string; canEdit: bo
     );
   }
 
-  const rows = buildRows(tasks, collapsed);
+  // A filter shows its matches even inside collapsed groups.
+  const visible = filterTasks(tasks, computed.tasks, filter);
+  const rows = buildRows(tasks, visible ? new Set() : collapsed, visible);
   const numbers = new Map(buildRows(tasks).map((row) => [row.task.id, row.number]));
   const rowOf = new Map(rows.map((row, index) => [row.task.id, index]));
   const tradeOf = new Map(trades.map((trade) => [trade.id, trade]));
@@ -219,6 +222,8 @@ export function Gantt({ scheduleId, canEdit }: { scheduleId: string; canEdit: bo
       </div>
       <ErrorMessage>{linking ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
+      <DeadlineBanner schedule={schedule.data} />
+      {rows.length === 0 && <p className="tk-muted">{t.schedule.noMatch}</p>}
       <div className="tk-gantt" style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }}>
         <div className="tk-gantt__list">
           <div className="tk-gantt__head tk-gantt__cols" style={{ gridTemplateColumns: '1fr', height: HEAD }}>
@@ -326,18 +331,28 @@ export function Gantt({ scheduleId, canEdit }: { scheduleId: string; canEdit: bo
 
                 if (task.kind === 'milestone') {
                   const center = (box.x1 + box.x2) / 2;
+                  const overrun = dates.deadline_overrun_days ?? 0;
+                  const contractDay = overrun > 0 && task.start_date ? parseDay(task.start_date) : null;
                   return (
                     <div key={task.id}>
+                      {contractDay !== null && task.start_date && (
+                        <div
+                          className="tk-gantt__deadline"
+                          style={{ left: xOf(timeline, contractDay), top, width: Math.max(0, center - xOf(timeline, contractDay)) }}
+                          title={t.deadline.marker(task.name, formatDate(task.start_date))}
+                        />
+                      )}
                       <div
                         {...common}
-                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (selected === task.id ? ' tk-bar--selected' : '')}
+                        className={'tk-ms' + (task.is_contractual ? ' tk-ms--contract' : '') + (overrun > 0 ? ' tk-ms--late' : '') + (selected === task.id ? ' tk-bar--selected' : '')}
                         style={{ left: center, top: top + 9, cursor: editable ? 'grab' : undefined, touchAction: 'none', background: trade ? color : undefined }}
-                        aria-label={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start))}
-                        title={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start))}
+                        aria-label={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start)) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '')}
+                        title={t.gantt.milestoneLabel(task.name, formatDate(dates.early_start)) + (overrun > 0 ? ` · ${t.deadline.late(overrun)}` : '')}
                         onPointerDown={(event) => pointerDown(event, task, 'move')}
                       />
                       <span className="tk-ms__label" style={{ left: box.x2 + 8, top: top + 10 }}>
                         {task.name}
+                        {overrun > 0 && <span style={{ color: 'var(--danger)' }}> · {t.deadline.late(overrun)}</span>}
                       </span>
                     </div>
                   );

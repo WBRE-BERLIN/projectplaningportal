@@ -77,6 +77,7 @@ describe('properties of a calculated network', () => {
       expect(task.freeFloatDays).toBeGreaterThanOrEqual(0);
       expect(task.freeFloatDays).toBeLessThanOrEqual(task.totalFloatDays!);
       expect(task.critical).toBe(task.totalFloatDays === 0);
+      expect(task.deadlineOverrunDays).toBeNull();
     }
     expect(result.tasks.some((task) => task.critical)).toBe(true);
   });
