@@ -22,28 +22,28 @@ Regeln:
 | 0.4 | Marcelinho | Arbeitskalender (Feiertage je Bundesland, Arbeitstage, arbeitsfreie Zeiten), Gewerke mit Farben, Gantt-Ansicht mit Verschieben, Dauer ziehen und Verknüpfen |
 | 0.5 | Friedrich | Export als PDF (Gantt, A3/A4) und Excel, Vertragstermine mit Warnung und negativem Puffer, Filter nach Gewerk, Bezeichnung und kritischem Pfad, „Passwort vergessen“ – schließt Phase 1 ab |
 | 0.6 | Dárdai | Basispläne mit Soll-Ist-Vergleich, Fortschritt je Vorgang (in Sammelvorgängen nach Dauer gewichtet), Freigabe von Projekten für Externe; Gewerke melden Fortschritt für ihre Vorgänge – Beginn von Phase 2 |
+| 0.7 | Király | Bereichsansicht als Standard (eine Zeile je Bauabschnitt oder Geschoss, Vorgänge nebeneinander, Farbe nach Gewerk), überarbeitetes Gantt (Liste mit Spalten, Bearbeiten-Dialog, Ausschnitt ziehen, „Heute“), Statusmeldungen mit Fotos und Störungsgrund, Tickets für Gewerke, Benachrichtigungen in der App und per E-Mail |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Király (Gábor Király)
-2. Zecke (Andreas „Zecke“ Neuendorf)
-3. Kruse (Axel Kruse)
-4. van Burik (Dick van Burik)
-5. Šimunić (Josip Šimunić)
-6. Pantelić (Marko Pantelić)
-7. Kovač (Niko Kovač)
-8. Deisler (Sebastian Deisler)
-9. Rekdal (Kjetil Rekdal)
-10. Sverrisson (Eyjólfur Sverrisson)
-11. Horr (Lorenz Horr)
-12. Kliemann (Uwe Kliemann)
-13. Sidka (Wolfgang Sidka)
-14. Granitza (Karl-Heinz Granitza)
-15. Brück (Holger Brück)
-16. Nigbur (Norbert Nigbur)
+1. Zecke (Andreas „Zecke“ Neuendorf)
+2. Kruse (Axel Kruse)
+3. van Burik (Dick van Burik)
+4. Šimunić (Josip Šimunić)
+5. Pantelić (Marko Pantelić)
+6. Kovač (Niko Kovač)
+7. Deisler (Sebastian Deisler)
+8. Rekdal (Kjetil Rekdal)
+9. Sverrisson (Eyjólfur Sverrisson)
+10. Horr (Lorenz Horr)
+11. Kliemann (Uwe Kliemann)
+12. Sidka (Wolfgang Sidka)
+13. Granitza (Karl-Heinz Granitza)
+14. Brück (Holger Brück)
+15. Nigbur (Norbert Nigbur)
 
 Ist die Liste aufgebraucht, wird sie mit weiteren Hertha-Spielern verlängert.

@@ -7,11 +7,14 @@ use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ProjectAccessController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\StatusReportController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TradeController;
 use App\Http\Middleware\RequireOrganization;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +36,7 @@ Route::prefix('api')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/current-organization', [AuthController::class, 'switchOrganization']);
+        Route::patch('/account/notifications', [NotificationController::class, 'settings']);
 
         // Planning data. Who may read or change what is decided in the controllers
         // (trait ScopesToOrganization), always within the session's organization.
@@ -67,6 +71,16 @@ Route::prefix('api')->group(function () {
             Route::post('/trades', [TradeController::class, 'store']);
             Route::patch('/trades/{id}', [TradeController::class, 'update']);
             Route::delete('/trades/{id}', [TradeController::class, 'destroy']);
+            Route::get('/schedules/{scheduleId}/reports', [StatusReportController::class, 'index']);
+            Route::post('/tasks/{taskId}/reports', [StatusReportController::class, 'store']);
+            Route::delete('/reports/{id}', [StatusReportController::class, 'destroy']);
+            Route::get('/report-photos/{id}', [StatusReportController::class, 'photo']);
+            Route::get('/projects/{projectId}/tickets', [TicketController::class, 'index']);
+            Route::post('/projects/{projectId}/tickets', [TicketController::class, 'store']);
+            Route::patch('/tickets/{id}', [TicketController::class, 'update']);
+            Route::delete('/tickets/{id}', [TicketController::class, 'destroy']);
+            Route::get('/notifications', [NotificationController::class, 'index']);
+            Route::post('/notifications/read', [NotificationController::class, 'read']);
         });
 
         Route::middleware(RequireOrganization::class.':admin')->group(function () {

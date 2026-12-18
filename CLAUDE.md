@@ -128,6 +128,9 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
 - Ein Basisplan (`baselines`) friert die berechneten Termine eines Terminplans ein und wird nie nachträglich geändert.
 - Interne Mitglieder sehen alle Projekte der Organisation. Externe sehen nur Projekte mit einer Freigabe (`project_access`); alles andere ist für sie „nicht gefunden“. Was sie dort dürfen, bestimmt ihre Rolle; planen (Projekte, Kalender, Gewerke, Basispläne, Freigaben) dürfen Externe nie. Die Prüfung liegt im Trait `ScopesToOrganization`.
+- Statusmeldungen (`status_reports`) schreibt, wer Fortschritt melden darf; lesen darf, wer den Terminplan sieht. Fotos liegen auf dem privaten Speicher (`storage/app/private/reports/…`) und werden nur über eine geprüfte Route ausgeliefert, nie über eine öffentliche Adresse.
+- Tickets (`tickets`) gehören zum Projekt. Wer Vorgänge bearbeitet, legt sie an und ändert sie; ein externes Mitglied mit Rolle „Gewerk“ sieht die Tickets des Gewerks seiner Freigabe und setzt nur den Status.
+- Benachrichtigungen (`user_notifications`, Klasse `Notifier`) entstehen auf dem Server: neue Statusmeldung, zugewiesenes oder erledigtes Ticket, neu verletzter Vertragstermin. Die E-Mail dazu geht sofort und ohne Queue raus und darf die Anfrage nie scheitern lassen; jedes Konto kann sie abschalten.
 - Fortschritt meldet, wer Vorgänge bearbeiten darf, sowie ein externes Mitglied mit Rolle „Gewerk“ für das Gewerk seiner Freigabe (`PATCH /api/tasks/{id}/progress`).
 
 ### Anmeldung und Mandanten
@@ -190,6 +193,7 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 
 - Vor neuen Features prüfen, zu welcher Phase sie gehören, und die Phase im PR nennen.
 - Fachlogik (Terminberechnung, Puffer, Kalender) immer in der Engine (`packages/scheduling` und `apps/api/app/Scheduling`), nie in UI-Komponenten oder Controllern.
+- Der Plan hat drei Ansichten: „Bereiche“ (Standard; je Sammelvorgang eine Zeile, die Vorgänge darin nebeneinander auf der Zeitachse, Aufteilung in `apps/web/src/lib/areaPlan.ts`), „Gantt“ und „Tabelle“. Gemeinsame Teile (Zeitachse, Ziehen, Dialog eines Eintrags) stehen in `apps/web/src/pages/PlanShared.tsx`. Taktplanung im engeren Sinn bleibt Phase 5.
 - Oberflächen aus dem Takto UI Kit bauen (`packages/ui`, Regeln in `packages/ui/GUIDELINES.md`); keine festen Farbwerte in Komponenten.
 - Bei Unklarheit über Fachbegriffe das Glossar oben verwenden oder nachfragen, nicht raten.
 - Nach Änderungen Tests ausführen und Ergebnis nennen.

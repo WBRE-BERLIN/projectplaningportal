@@ -65,6 +65,7 @@ class OrganizationContext
                 'email' => $user->email,
                 'has_password' => $user->hasPassword(),
                 'has_microsoft' => $user->hasMicrosoft(),
+                'notify_by_email' => (bool) ($user->notify_by_email ?? true),
             ],
             'auth_method' => $authMethod,
             'current_organization_id' => $current?->organization_id,
