@@ -29,6 +29,7 @@ class TaskController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'parent_id' => ['sometimes', 'nullable', 'uuid'],
             ...$this->dateRules(),
+            ...$this->detailRules(),
         ]);
         $kind = TaskKind::from($data['kind']);
 
@@ -50,6 +51,8 @@ class TaskController extends Controller
                     'trade_id' => null,
                 ], $schedule->organization_id),
             ]);
+            $this->details($task, $data);
+            $task->save();
 
             return ['task.created', $task->toApi(), $task];
         });
@@ -60,13 +63,19 @@ class TaskController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
-        $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], ...$this->dateRules()]);
+        $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], ...$this->dateRules(), ...$this->detailRules()]);
         $this->refuseIfChangedMeanwhile($request, $schedule, $task);
 
         [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
             $task->fill(array_intersect_key($data, ['name' => true]));
             $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id']), $task->organization_id));
+            $this->details($task, $data);
             $changed = $task->getDirty();
+            // What is changed by hand on a task of a sequence stays when the sequence is updated.
+            $own = array_intersect(array_keys($changed), ['name', 'duration_days', 'trade_id', 'is_waiting', 'steps']);
+            if ($task->sequence_id !== null && $own !== []) {
+                $task->sequence_overrides = array_values(array_unique([...($task->sequence_overrides ?? []), ...$own]));
+            }
             $task->save();
 
             return ['task.updated', ['id' => $task->id, 'changes' => $changed], $task];
@@ -219,6 +228,41 @@ class TaskController extends Controller
                 // A report counts only when it also set the progress.
                 || ($event->type === 'report.created' && ($event->payload['task_id'] ?? null) === $task->id && ($event->payload['progress'] ?? null) !== null));
         abort_if($changed, 409, 'conflict');
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function detailRules(): array
+    {
+        return [
+            'color' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
+            'is_end' => ['sometimes', 'boolean'],
+            'workers' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999'],
+            'steps' => ['sometimes', 'array', 'max:50'],
+            'steps.*.text' => ['required', 'string', 'max:255'],
+            'steps.*.done' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * Colour, number of workers and steps. Only a milestone can end the project, and only one does.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function details(Task $task, array $data): void
+    {
+        if ($task->kind === TaskKind::Group) {
+            return;
+        }
+        $task->fill(array_intersect_key($data, ['color' => true, 'steps' => true]));
+        if ($task->kind === TaskKind::Task && array_key_exists('workers', $data)) {
+            $task->workers = $data['workers'];
+        }
+        if ($task->kind === TaskKind::Milestone && array_key_exists('is_end', $data)) {
+            $task->is_end = (bool) $data['is_end'];
+            if ($task->is_end) {
+                Task::query()->where('schedule_id', $task->schedule_id)->whereKeyNot($task->id)->where('is_end', true)->update(['is_end' => false]);
+            }
+        }
     }
 
     /** @return array<string, array<int, mixed>> */

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['organization_id', 'project_id', 'name'])]
+#[Fillable(['organization_id', 'project_id', 'name', 'variant_of', 'description'])]
 class Schedule extends Model
 {
     use HasUuids, SoftDeletes;

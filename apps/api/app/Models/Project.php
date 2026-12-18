@@ -40,6 +40,10 @@ class Project extends Model
     {
         $dates = [];
         foreach ($this->closures as $closure) {
+            // An info period is only a note: work goes on.
+            if (($closure->kind ?? 'pause') !== 'pause') {
+                continue;
+            }
             $last = strtotime($closure->end_date.' UTC');
             for ($day = strtotime($closure->start_date.' UTC'); $day <= $last; $day += 86400) {
                 $dates[gmdate('Y-m-d', $day)] = true;
