@@ -1,0 +1,104 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Scheduling\Engine;
+use App\Scheduling\WorkCalendar;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+class SchedulingEngineTest extends TestCase
+{
+    private const FIXTURES = __DIR__.'/../../../../packages/scheduling/fixtures';
+
+    /** @return array<string, array{0: string}> */
+    public static function fixtures(): array
+    {
+        $files = glob(self::FIXTURES.'/*.json') ?: [];
+        sort($files);
+
+        return array_combine(array_map('basename', $files), array_map(fn (string $file) => [$file], $files));
+    }
+
+    public function test_finds_the_shared_fixtures(): void
+    {
+        $this->assertGreaterThanOrEqual(10, count(self::fixtures()));
+    }
+
+    #[DataProvider('fixtures')]
+    public function test_golden_fixture(string $file): void
+    {
+        $fixture = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame($fixture['expected'], (new Engine)->calculate($fixture['input']));
+    }
+
+    public function test_calendar_rejects_dates_that_do_not_exist(): void
+    {
+        $this->assertNull(WorkCalendar::parseDay('2027-02-29'));
+        $this->assertNotNull(WorkCalendar::parseDay('2028-02-29'));
+        $this->assertNull(WorkCalendar::parseDay('27-03-01'));
+        $this->assertNull(WorkCalendar::parseDay(null));
+    }
+
+    public function test_calendar_numbers_working_days_from_the_first_working_day_on_or_after_the_origin(): void
+    {
+        // 2027-03-06 is a Saturday.
+        $calendar = new WorkCalendar(['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => ['2027-03-09']], WorkCalendar::parseDay('2027-03-06'));
+
+        $this->assertSame(['2027-03-08', '2027-03-10', '2027-03-11'], [$calendar->dateOf(0), $calendar->dateOf(1), $calendar->dateOf(2)]);
+        $this->assertSame(0, $calendar->indexOnOrAfter(WorkCalendar::parseDay('2027-03-01')));
+        $this->assertSame(1, $calendar->indexOnOrAfter(WorkCalendar::parseDay('2027-03-09')));
+        $this->assertSame(4, $calendar->indexOnOrAfter(WorkCalendar::parseDay('2027-03-13')));
+        $this->assertSame('2027-03-15', $calendar->dateOf(4));
+    }
+
+    /**
+     * The same generator as in packages/scheduling/src/engine.test.ts.
+     *
+     * @return array<string, mixed>
+     */
+    public static function network(int $taskCount, int $dependencyCount, int $seed): array
+    {
+        $state = $seed;
+        $next = function (int $max) use (&$state): int {
+            $state = ($state * 1103515245 + 12345) & 0x7FFFFFFF;
+
+            return $state % $max;
+        };
+        $tasks = [];
+        for ($i = 0; $i < $taskCount; $i++) {
+            $kind = $next(20) === 0 ? 'milestone' : 'task';
+            $tasks[] = ['id' => 't'.$i, 'kind' => $kind, 'parentId' => null, 'durationDays' => 1 + $next(15), 'startNoEarlierThan' => null];
+        }
+        $dependencies = [];
+        $pairs = [];
+        $types = ['FS', 'SS', 'FF', 'SF'];
+        while (count($dependencies) < $dependencyCount) {
+            $from = $next($taskCount - 1);
+            $to = $from + 1 + $next(min(50, $taskCount - 1 - $from));
+            if (isset($pairs[$from.'>'.$to])) {
+                continue;
+            }
+            $pairs[$from.'>'.$to] = true;
+            $type = $next(4) === 0 ? $types[$next(4)] : 'FS';
+            $dependencies[] = ['id' => 'd'.count($dependencies), 'predecessorId' => 't'.$from, 'successorId' => 't'.$to, 'type' => $type, 'lagDays' => $next(5) - 1];
+        }
+
+        return ['projectStart' => '2027-03-01', 'calendar' => ['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => ['2027-04-05', '2027-05-17']], 'tasks' => $tasks, 'dependencies' => $dependencies];
+    }
+
+    public function test_calculates_5000_tasks_with_8000_dependencies_in_under_200_ms(): void
+    {
+        $input = self::network(5000, 8000, 42);
+        $engine = new Engine;
+        $engine->calculate($input); // warm-up
+
+        $started = hrtime(true);
+        $result = $engine->calculate($input);
+        $elapsedMs = (hrtime(true) - $started) / 1e6;
+
+        $this->assertTrue($result['ok']);
+        $this->assertLessThan(200, $elapsedMs);
+    }
+}

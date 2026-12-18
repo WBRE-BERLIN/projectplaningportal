@@ -1,0 +1,28 @@
+{
+  "description": "A calendar without any working weekday.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": []
+  },
+  "expected": {
+    "ok": false,
+    "errors": [
+      {
+        "code": "invalid_calendar"
+      }
+    ]
+  }
+}

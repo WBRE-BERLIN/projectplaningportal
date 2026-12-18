@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToOrganization;
+use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\Task;
+use App\Support\ScheduleCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -23,9 +25,11 @@ class ScheduleController extends Controller
         return response()->json(['id' => $schedule->id, 'name' => $schedule->name], 201);
     }
 
-    public function show(Request $request, string $id): JsonResponse
+    public function show(Request $request, ScheduleCalculator $calculator, string $id): JsonResponse
     {
         $schedule = $this->findSchedule($this->membership($request), $id);
+        $tasks = $schedule->tasks()->orderBy('position')->orderBy('id')->get();
+        $dependencies = $schedule->dependencies()->orderBy('id')->get();
 
         return response()->json([
             'id' => $schedule->id,
@@ -37,7 +41,10 @@ class ScheduleController extends Controller
                 'number' => $schedule->project->number,
                 'start_date' => $schedule->project->start_date,
             ],
-            'tasks' => $schedule->tasks()->orderBy('position')->orderBy('id')->get()->map(fn (Task $t) => $t->toApi()),
+            'tasks' => $tasks->map(fn (Task $t) => $t->toApi()),
+            'dependencies' => $dependencies->map(fn (Dependency $d) => $d->toApi()),
+            // Dates, float and critical path as calculated by the engine. The server is authoritative.
+            'computed' => $calculator->present($calculator->calculate($schedule, $tasks, $dependencies)),
         ]);
     }
 

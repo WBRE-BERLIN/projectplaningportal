@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiError, type ScheduleData, type Task, type TaskKind } from '../api';
+import { api, ApiError, type ComputedTask, type ScheduleData, type Task, type TaskKind } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { buildRows, moveTargets, type MoveTarget, type TaskRow } from '../lib/taskTree';
+import { DependencyDialog } from './DependencyDialog';
 
 /** Text field that saves on blur or Enter and restores the old value on Escape. */
 function CommitInput({
@@ -71,15 +72,17 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
   const [selected, setSelected] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
 
-  const patch = (change: (data: ScheduleData) => ScheduleData) => client.setQueryData<ScheduleData>(key, (data) => (data ? change(data) : data));
+  // Dates and float come from the engine on the server, so every change reloads the schedule.
+  const reload = () => client.invalidateQueries({ queryKey: key });
   const run = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
     onMutate: () => setError(null),
     onError: (e) => {
       setError(errorText(e instanceof ApiError ? e.code : 'unknown'));
       // The table may show something the server refused; load the real state.
-      void client.invalidateQueries({ queryKey: key });
+      void reload();
     },
   });
 
@@ -87,7 +90,10 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
   if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
 
   const tasks = schedule.data.tasks;
+  const { dependencies, computed } = schedule.data;
   const rows = buildRows(tasks, collapsed);
+  const numbers = new Map(buildRows(tasks).map((row) => [row.task.id, row.number]));
+  const linkingTask = tasks.find((task) => task.id === linking) ?? null;
   const selectedTask = tasks.find((task) => task.id === selected) ?? null;
   // New entries go into the selected group, or next to the selected entry, or to the top level.
   const insertParent = selectedTask ? (selectedTask.kind === 'group' ? selectedTask.id : selectedTask.parent_id) : null;
@@ -100,35 +106,28 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
         name: t.schedule.newNames[kind],
         parent_id: insertParent,
       });
-      patch((data) => ({ ...data, version: created.version, tasks: [...data.tasks, created.task] }));
+      await reload();
       if (insertParent) setCollapsed((old) => new Set([...old].filter((id) => id !== insertParent)));
       setFresh(created.task.id);
       if (kind === 'group') setSelected(created.task.id);
     });
   }
 
-  function update(task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual'>>) {
+  function change(action: () => Promise<unknown>) {
     run.mutate(async () => {
-      const saved = await api<{ task: Task; version: number }>('PATCH', `/tasks/${task.id}`, changes);
-      patch((data) => ({ ...data, version: saved.version, tasks: data.tasks.map((x) => (x.id === task.id ? saved.task : x)) }));
+      await action();
+      await reload();
     });
   }
 
-  function move(task: Task, target: MoveTarget) {
-    run.mutate(async () => {
-      const moved = await api<{ tasks: Task[]; version: number }>('POST', `/tasks/${task.id}/move`, target);
-      patch((data) => ({ ...data, version: moved.version, tasks: moved.tasks }));
-    });
-  }
+  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual'>>) =>
+    change(() => api('PATCH', `/tasks/${task.id}`, changes));
+  const move = (task: Task, target: MoveTarget) => change(() => api('POST', `/tasks/${task.id}/move`, target));
 
   function remove(row: TaskRow) {
     if (row.descendants > 0 && !window.confirm(t.schedule.confirmRemoveGroup(row.task.name, row.descendants))) return;
-    run.mutate(async () => {
-      await api('DELETE', `/tasks/${row.task.id}`);
-      // Siblings were renumbered on the server.
-      await client.invalidateQueries({ queryKey: key });
-      if (selected === row.task.id) setSelected(null);
-    });
+    change(() => api('DELETE', `/tasks/${row.task.id}`));
+    if (selected === row.task.id) setSelected(null);
   }
 
   function toggle(id: string) {
@@ -173,19 +172,28 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
     <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
       <div className="tk-row tk-row--between">
         {addButtons || <span />}
-        <span className="tk-caption">{insertGroup && canEdit ? t.schedule.insertHint(insertGroup.name) : t.schedule.count(tasks.length)}</span>
+        <span className="tk-row">
+          <span className="tk-caption">{insertGroup && canEdit ? t.schedule.insertHint(insertGroup.name) : t.schedule.count(tasks.length)}</span>
+          {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
+        </span>
       </div>
-      <ErrorMessage>{error}</ErrorMessage>
+      <ErrorMessage>{linking ? null : error}</ErrorMessage>
+      <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <div className="tk-card tk-card--flush">
         <table className="tk-table">
           <thead>
             <tr>
               <th style={{ width: 1 }}>{t.schedule.colNumber}</th>
               <th>{t.schedule.colName}</th>
-              <th style={{ width: 170 }}>{t.schedule.colStart}</th>
+              <th style={{ width: 190 }} title={t.schedule.startHint}>
+                {t.schedule.colStart}
+              </th>
               <th style={{ width: 120 }} title={t.schedule.workdaysLong}>
                 {t.schedule.colDuration}
               </th>
+              <th>{t.schedule.colFinish}</th>
+              <th title={t.schedule.floatHint}>{t.schedule.colFloat}</th>
+              <th>{t.schedule.colPredecessors}</th>
               {canEdit && <th style={{ width: 1 }} />}
             </tr>
           </thead>
@@ -195,6 +203,11 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
               const targets = moveTargets(row, tasks);
               const isGroup = task.kind === 'group';
               const label = `${row.number} ${task.name}`;
+              const dates = computed.tasks[task.id] as ComputedTask | undefined;
+              const predecessors = dependencies
+                .filter((d) => d.successor_id === task.id)
+                .map((d) => `${numbers.get(d.predecessor_id) ?? '?'} ${t.dependencies.types[d.type]}${d.lag_days !== 0 ? ' ' + t.dependencies.lagText(d.lag_days) : ''}`)
+                .join(', ');
               return (
                 <tr key={task.id} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
                   <td className="tk-mono tk-muted">{row.number}</td>
@@ -233,19 +246,33 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
                     </span>
                   </td>
                   <td>
-                    {isGroup || task.start_date === null ? (
+                    {!dates?.early_start ? (
                       <span className="tk-muted">–</span>
-                    ) : canEdit ? (
-                      <CommitInput
-                        className="tk-input"
-                        type="date"
-                        required
-                        aria-label={`${t.schedule.colStart}: ${label}`}
-                        value={task.start_date}
-                        onCommit={(start_date) => update(task, { start_date })}
-                      />
+                    ) : canEdit && !isGroup ? (
+                      <span className="tk-row" style={{ flexWrap: 'nowrap', gap: 'var(--space-1)' }}>
+                        <CommitInput
+                          className="tk-input"
+                          type="date"
+                          required
+                          aria-label={`${t.schedule.colStart}: ${label}`}
+                          title={t.schedule.startHint}
+                          value={dates.early_start}
+                          onCommit={(start_date) => update(task, { start_date })}
+                        />
+                        {task.start_date !== null && (
+                          <button
+                            className="tk-btn tk-btn--icon tk-btn--ghost"
+                            aria-label={`${t.schedule.unpin}: ${label}`}
+                            title={t.schedule.pinned(formatDate(task.start_date))}
+                            disabled={run.isPending}
+                            onClick={() => update(task, { start_date: null })}
+                          >
+                            <Icon name="lock" />
+                          </button>
+                        )}
+                      </span>
                     ) : (
-                      formatDate(task.start_date)
+                      formatDate(dates.early_start)
                     )}
                   </td>
                   <td>
@@ -282,6 +309,33 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
                       ) : (
                         <span className="tk-muted">–</span>
                       )
+                    ) : (
+                      <span className="tk-muted">–</span>
+                    )}
+                  </td>
+                  <td>{dates?.early_finish && task.kind !== 'milestone' ? formatDate(dates.early_finish) : <span className="tk-muted">–</span>}</td>
+                  <td>
+                    {isGroup || !dates || dates.total_float_days === null ? (
+                      <span className="tk-muted">–</span>
+                    ) : dates.critical ? (
+                      <span className="tk-badge tk-badge--critical" title={t.schedule.criticalHint}>
+                        {t.schedule.critical}
+                      </span>
+                    ) : (
+                      <span className="tk-mono" title={t.schedule.floatHint}>
+                        {dates.total_float_days} {t.schedule.workdays}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {isGroup ? (
+                      <span className="tk-muted">–</span>
+                    ) : canEdit ? (
+                      <button className="tk-btn tk-btn--ghost" aria-label={`${t.dependencies.edit}: ${label}`} title={t.dependencies.edit} onClick={() => setLinking(task.id)}>
+                        {predecessors ? <span className="tk-mono">{predecessors}</span> : <Icon name="plus" />}
+                      </button>
+                    ) : predecessors ? (
+                      <span className="tk-mono">{predecessors}</span>
                     ) : (
                       <span className="tk-muted">–</span>
                     )}
@@ -332,6 +386,22 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
           </tbody>
         </table>
       </div>
+      {linkingTask && (
+        <DependencyDialog
+          task={linkingTask}
+          tasks={tasks}
+          dependencies={dependencies}
+          numbers={numbers}
+          scheduleId={scheduleId}
+          error={error}
+          busy={run.isPending}
+          run={change}
+          onClose={() => {
+            setLinking(null);
+            setError(null);
+          }}
+        />
+      )}
     </div>
   );
 }

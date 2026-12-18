@@ -1,0 +1,104 @@
+{
+  "description": "Good Friday and Easter Monday 2027 are closed. A start date on a Saturday moves to the next working day. A milestone with its own date marks the beginning of that day.",
+  "input": {
+    "projectStart": "2027-03-25",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": [
+        "2027-03-26",
+        "2027-03-29"
+      ]
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": "2027-03-27"
+      },
+      {
+        "id": "C",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": "2027-04-01"
+      },
+      {
+        "id": "D",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "D",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-04-01",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-03-25",
+        "earlyFinish": "2027-03-30",
+        "lateStart": "2027-03-25",
+        "lateFinish": "2027-03-30",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-03-30",
+        "earlyFinish": "2027-03-30",
+        "lateStart": "2027-03-31",
+        "lateFinish": "2027-03-31",
+        "totalFloatDays": 1,
+        "freeFloatDays": 1,
+        "critical": false
+      },
+      {
+        "id": "C",
+        "earlyStart": "2027-04-01",
+        "earlyFinish": "2027-04-01",
+        "lateStart": "2027-04-01",
+        "lateFinish": "2027-04-01",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "D",
+        "earlyStart": "2027-03-31",
+        "earlyFinish": "2027-03-31",
+        "lateStart": "2027-03-31",
+        "lateFinish": "2027-03-31",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      }
+    ]
+  }
+}

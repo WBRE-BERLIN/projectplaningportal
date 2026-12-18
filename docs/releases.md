@@ -17,32 +17,32 @@ Regeln:
 |---|---|---|
 | 0.1 | Sobek | Anmeldung (Microsoft und Passwort), Organisationen, Rollen, Einladungen, Deployment auf all-inkl |
 | 0.2 | Beer | Projekte, Terminpläne, Vorgänge mit Sammelvorgängen und Meilensteinen, Änderungsprotokoll |
+| 0.3 | Preetz | Terminberechnung: Abhängigkeiten (EA, AA, EE, AE mit Versatz), Endtermine, Puffer, kritischer Pfad |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Preetz (Michael Preetz)
-2. Marcelinho
-3. Friedrich (Arne Friedrich)
-4. Dárdai (Pál Dárdai)
-5. Király (Gábor Király)
-6. Zecke (Andreas „Zecke“ Neuendorf)
-7. Kruse (Axel Kruse)
-8. van Burik (Dick van Burik)
-9. Šimunić (Josip Šimunić)
-10. Pantelić (Marko Pantelić)
-11. Kovač (Niko Kovač)
-12. Deisler (Sebastian Deisler)
-13. Rekdal (Kjetil Rekdal)
-14. Sverrisson (Eyjólfur Sverrisson)
-15. Horr (Lorenz Horr)
-16. Kliemann (Uwe Kliemann)
-17. Sidka (Wolfgang Sidka)
-18. Granitza (Karl-Heinz Granitza)
-19. Brück (Holger Brück)
-20. Nigbur (Norbert Nigbur)
+1. Marcelinho
+2. Friedrich (Arne Friedrich)
+3. Dárdai (Pál Dárdai)
+4. Király (Gábor Király)
+5. Zecke (Andreas „Zecke“ Neuendorf)
+6. Kruse (Axel Kruse)
+7. van Burik (Dick van Burik)
+8. Šimunić (Josip Šimunić)
+9. Pantelić (Marko Pantelić)
+10. Kovač (Niko Kovač)
+11. Deisler (Sebastian Deisler)
+12. Rekdal (Kjetil Rekdal)
+13. Sverrisson (Eyjólfur Sverrisson)
+14. Horr (Lorenz Horr)
+15. Kliemann (Uwe Kliemann)
+16. Sidka (Wolfgang Sidka)
+17. Granitza (Karl-Heinz Granitza)
+18. Brück (Holger Brück)
+19. Nigbur (Norbert Nigbur)
 
 Ist die Liste aufgebraucht, wird sie mit weiteren Hertha-Spielern verlängert.

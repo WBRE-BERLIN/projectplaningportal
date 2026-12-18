@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\TaskKind;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
+use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\Task;
 use App\Support\ScheduleChanges;
@@ -38,7 +39,8 @@ class TaskController extends Controller
                 'name' => $data['name'],
                 'position' => $this->siblings($schedule, $parentId)->count(),
                 ...$this->dates($kind, $data, [
-                    'start_date' => $schedule->project->start_date,
+                    // No date of its own: as early as the project start and predecessors allow.
+                    'start_date' => null,
                     'duration_days' => 1,
                     'is_contractual' => false,
                 ]),
@@ -106,6 +108,9 @@ class TaskController extends Controller
         [$ids, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($task) {
             $ids = $this->withDescendants($schedule, $task->id);
             Task::query()->whereIn('id', $ids)->delete();
+            // Links from or to a deleted entry go with it.
+            Dependency::query()->where('schedule_id', $schedule->id)
+                ->where(fn ($query) => $query->whereIn('predecessor_id', $ids)->orWhereIn('successor_id', $ids))->delete();
             $this->renumber($this->siblings($schedule, $task->parent_id));
 
             return ['task.deleted', ['ids' => $ids], $ids];
@@ -118,7 +123,8 @@ class TaskController extends Controller
     private function dateRules(): array
     {
         return [
-            'start_date' => ['sometimes', 'date_format:Y-m-d'],
+            // Null means: as early as the project start and the predecessors allow.
+            'start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'duration_days' => ['sometimes', 'integer', 'min:1', 'max:5000'],
             'is_contractual' => ['sometimes', 'boolean'],
         ];
@@ -134,7 +140,7 @@ class TaskController extends Controller
      */
     private function dates(TaskKind $kind, array $input, array $current): array
     {
-        $value = fn (string $key) => $input[$key] ?? $current[$key];
+        $value = fn (string $key) => array_key_exists($key, $input) ? $input[$key] : $current[$key];
 
         return match ($kind) {
             TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false],

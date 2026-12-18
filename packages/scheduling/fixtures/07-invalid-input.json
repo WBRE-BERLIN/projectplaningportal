@@ -1,0 +1,141 @@
+{
+  "description": "A task without duration, a duplicate id, a parent that is no group, and dependencies to a group, to itself, to nowhere, twice between the same pair and with an unknown type.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 0,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "G",
+        "kind": "group",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "C",
+        "kind": "task",
+        "parentId": "A",
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "D",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "G",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "A",
+        "successorId": "A",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d3",
+        "predecessorId": "A",
+        "successorId": "X",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d4",
+        "predecessorId": "A",
+        "successorId": "D",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d5",
+        "predecessorId": "A",
+        "successorId": "D",
+        "type": "SS",
+        "lagDays": 0
+      },
+      {
+        "id": "d6",
+        "predecessorId": "D",
+        "successorId": "A",
+        "type": "XX",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errors": [
+      {
+        "code": "invalid_task",
+        "taskId": "B"
+      },
+      {
+        "code": "invalid_task",
+        "taskId": "A"
+      },
+      {
+        "code": "invalid_task",
+        "taskId": "C"
+      },
+      {
+        "code": "invalid_dependency",
+        "dependencyId": "d1"
+      },
+      {
+        "code": "invalid_dependency",
+        "dependencyId": "d2"
+      },
+      {
+        "code": "invalid_dependency",
+        "dependencyId": "d3"
+      },
+      {
+        "code": "invalid_dependency",
+        "dependencyId": "d5"
+      },
+      {
+        "code": "invalid_dependency",
+        "dependencyId": "d6"
+      }
+    ]
+  }
+}

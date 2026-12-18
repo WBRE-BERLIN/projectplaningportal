@@ -88,10 +88,45 @@ export const de = {
     expand: 'Aufklappen',
     collapse: 'Zuklappen',
     emptyTitle: 'Der Terminplan ist noch leer',
-    emptyText: 'Fügen Sie Vorgänge, Sammelvorgänge und Meilensteine hinzu. Die Balkenansicht und die Terminberechnung folgen.',
+    emptyText: 'Fügen Sie Vorgänge, Sammelvorgänge und Meilensteine hinzu und verknüpfen Sie sie. Termine und Puffer werden berechnet.',
     emptyTextReader: 'In diesem Terminplan gibt es noch keine Vorgänge.',
     insertHint: (name: string) => `Neue Einträge werden in „${name}“ eingefügt.`,
     count: (n: number) => (n === 1 ? '1 Eintrag' : `${n} Einträge`),
+    colFinish: 'Ende',
+    colFloat: 'Puffer',
+    colPredecessors: 'Vorgänger',
+    floatHint: 'Gesamtpuffer in Arbeitstagen: So lange kann sich der Eintrag verzögern, ohne die Fertigstellung zu verschieben.',
+    critical: 'kritisch',
+    criticalHint: 'Liegt auf dem kritischen Pfad: Jede Verzögerung verschiebt die Fertigstellung.',
+    projectFinish: (date: string) => `Fertigstellung: ${date}`,
+    startHint: 'Frühester Start. Vorgänger können den Eintrag weiter nach hinten schieben.',
+    pinned: (date: string) => `Eigener Starttermin: nicht vor dem ${date}. Klicken, um ihn zu entfernen.`,
+    unpin: 'Eigenen Starttermin entfernen',
+    calcFailed: 'Der Terminplan konnte nicht berechnet werden. Bitte prüfen Sie die Abhängigkeiten.',
+  },
+  dependencies: {
+    title: (name: string) => `Vorgänger von „${name}“`,
+    none: 'Dieser Eintrag hat noch keine Vorgänger.',
+    edit: 'Vorgänger bearbeiten',
+    add: 'Vorgänger hinzufügen',
+    choose: 'Eintrag wählen …',
+    noCandidates: 'Es gibt keine weiteren Einträge, die als Vorgänger in Frage kommen.',
+    type: 'Typ',
+    lag: 'Versatz',
+    less: 'Versatz verringern',
+    more: 'Versatz erhöhen',
+    remove: 'Abhängigkeit entfernen',
+    types: { FS: 'EA', SS: 'AA', FF: 'EE', SF: 'AE' },
+    typeNames: { FS: 'Ende-Anfang', SS: 'Anfang-Anfang', FF: 'Ende-Ende', SF: 'Anfang-Ende' },
+    lagText: (lag: number) => (lag > 0 ? '+' : lag < 0 ? '−' : '±') + Math.abs(lag) + ' AT',
+    /** One plain sentence that says what the link does. */
+    sentence: (type: 'FS' | 'SS' | 'FF' | 'SF', lag: number, successor: string, predecessor: string) => {
+      const verb = type === 'FS' || type === 'SS' ? 'beginnt' : 'endet';
+      const point = type === 'FS' || type === 'FF' ? 'Ende' : 'Anfang';
+      const days = Math.abs(lag) === 1 ? '1 Arbeitstag' : `${Math.abs(lag)} Arbeitstage`;
+      const when = lag > 0 ? `frühestens ${days} nach dem ${point}` : lag < 0 ? `frühestens ${days} vor dem ${point}` : `frühestens mit dem ${point}`;
+      return `„${successor}“ ${verb} ${when} von „${predecessor}“.`;
+    },
   },
   members: {
     title: 'Mitglieder',
@@ -144,6 +179,9 @@ export const de = {
     project_access_denied: 'Für Sie sind noch keine Projekte freigegeben.',
     invalid_parent: 'Dorthin kann der Eintrag nicht verschoben werden.',
     last_schedule: 'Ein Projekt braucht mindestens einen Terminplan.',
+    dependency_cycle: 'Das ergäbe einen Kreis: Der gewählte Eintrag hängt selbst von diesem Eintrag ab.',
+    dependency_exists: 'Diese beiden Einträge sind bereits verknüpft.',
+    invalid_dependency: 'Diese Abhängigkeit ist nicht möglich.',
     already_member: 'Diese Person ist bereits Mitglied.',
     unknown: 'Das hat nicht geklappt. Bitte versuchen Sie es erneut.',
   } as Record<string, string>,
