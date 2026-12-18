@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScheduleData, Task } from '../api';
-import { isLocal, recompute, withLinkAdded, withLinks, withTaskAdded, withTaskChanged, withTasksRemoved } from './localPlan';
+import { isLocal, recompute, withLinkAdded, withLinks, withTaskAdded, withTaskChanged, withTasksRemoved, withTheirWaits } from './localPlan';
 
 function task(id: string, duration_days: number, extra: Partial<Task> = {}): Task {
   return { id, kind: 'task', parent_id: null, position: 0, name: id, start_date: null, duration_days, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0, color: null, is_end: false, workers: null, steps: [], sequence_id: null, ...extra };
@@ -70,5 +70,26 @@ describe('local plan', () => {
     const next = withLinks(data, (links) => links.map((link) => ({ ...link, type: 'SS' as const })));
     expect(next.computed.tasks.b.early_start).toBe('2027-03-01');
     expect(withLinks(next, () => []).dependencies).toHaveLength(0);
+  });
+});
+
+describe('withTheirWaits', () => {
+  const tasks = [
+    { id: 'screed', is_waiting: false },
+    { id: 'drying', is_waiting: true },
+    { id: 'floor', is_waiting: false },
+    { id: 'shared', is_waiting: true },
+  ];
+  const links = [
+    { predecessor_id: 'screed', successor_id: 'drying' },
+    { predecessor_id: 'drying', successor_id: 'floor' },
+    { predecessor_id: 'screed', successor_id: 'shared' },
+    { predecessor_id: 'floor', successor_id: 'shared' },
+  ];
+  it('takes the waiting time that follows only the deleted work', () => {
+    expect(withTheirWaits(['screed'], tasks, links).sort()).toEqual(['drying', 'screed']);
+  });
+  it('keeps a waiting time that also follows something that stays, and ordinary successors', () => {
+    expect(withTheirWaits(['floor'], tasks, links)).toEqual(['floor']);
   });
 });

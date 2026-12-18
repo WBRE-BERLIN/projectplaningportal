@@ -1,9 +1,11 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, type Dependency, type NewEntry, type ScheduleData, type Step, type Task, type Trade } from '../api';
+import { api, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Task, type Ticket, type Trade } from '../api';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
+import { formatDateTime } from '../lib/site';
+import { linkSlack, STAND_BADGE, standOf } from '../lib/stand';
 import { isFiltering, NO_FILTER, type TaskFilter } from '../lib/taskTree';
-import { LinkEditor } from './BoardParts';
 import type { TaskChanges } from './PlanShared';
 import { BaselineBar, mayReport } from './ScheduleTools';
 
@@ -16,6 +18,8 @@ export interface Draft {
   start: string;
   duration: number;
 }
+
+const LINK_TYPES: DependencyType[] = ['FS', 'SS', 'FF', 'SF'];
 
 export const COLOR_MODES = ['trade', 'status', 'variance'] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
@@ -110,6 +114,11 @@ interface EntryProps {
   busy: boolean;
   error: string | null;
   reportCount: number;
+  /** The newest report of the entry, if there is one. */
+  report: StatusReport | undefined;
+  /** Is everything that is not linked with the entry faded on the board? */
+  highlight: boolean;
+  onHighlight: (on: boolean) => void;
   patch: (task: Task, changes: TaskChanges) => void;
   change: (action: () => Promise<unknown>) => void;
   link: (predecessor: string, successor: string) => void;
@@ -299,211 +308,364 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
   );
 }
 
-function EntryView({ data, trades, task, canEdit, busy, error, reportCount, patch, change, link, changeLink, unlink, onRemove, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
+/** One dependency of the entry in the panel: closed it names the other side, open it can be changed. */
+function LinkCard({ dependency, other, path, slack, canEdit, onChange, onRemove, onShow }: { dependency: Dependency; other: Task | undefined; path: string; slack: number | null; canEdit: boolean; onChange: (changes: Partial<Pick<Dependency, 'type' | 'lag_days'>>) => void; onRemove: () => void; onShow: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [lag, setLag] = useState(String(dependency.lag_days));
+  useEffect(() => setLag(String(dependency.lag_days)), [dependency.lag_days]);
+  const commit = () => {
+    const value = Number(lag);
+    if (lag.trim() !== '' && Number.isInteger(value) && Math.abs(value) <= 3650 && value !== dependency.lag_days) onChange({ lag_days: value });
+    else setLag(String(dependency.lag_days));
+  };
+  const step = (by: number) => Math.abs(dependency.lag_days + by) <= 3650 && onChange({ lag_days: dependency.lag_days + by });
+  return (
+    <div className={'tk-dep' + (open ? ' tk-dep--open' : '')} data-testid="link-card">
+      <button type="button" className="tk-dep__head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <i className={other?.kind === 'milestone' ? 'tk-dep__mark tk-dep__mark--ms' : 'tk-dep__mark'} />
+        <span className="tk-dep__name">
+          <strong>{other?.name ?? '–'}</strong>
+          <span className="tk-caption">{path || t.dependencies.typeNames[dependency.type]}</span>
+        </span>
+        {!open && <span className="tk-badge tk-badge--outline">{t.dependencies.types[dependency.type]}</span>}
+        <Icon name={open ? 'up' : 'down'} />
+      </button>
+      {open && (
+        <div className="tk-dep__body">
+          <div className="tk-field">
+            <span className="tk-label">{t.board.minGap}</span>
+            {canEdit ? (
+              <div className="tk-stepper tk-stepper--wide" title={t.board.lagHint}>
+                <button type="button" className="tk-btn tk-btn--icon" aria-label={t.board.less} onClick={() => step(-1)}>
+                  <Icon name="minus" />
+                </button>
+                <input className="tk-input" type="number" min={-3650} max={3650} aria-label={t.board.minGap} value={lag} onChange={(event) => setLag(event.target.value)} onBlur={commit} onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()} />
+                <span className="tk-caption">{t.schedule.workdays}</span>
+                <button type="button" className="tk-btn tk-btn--icon" aria-label={t.board.moreDays} onClick={() => step(1)}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+            ) : (
+              <span>
+                {dependency.lag_days} {t.schedule.workdays}
+              </span>
+            )}
+            {slack !== null && <span className="tk-caption">{t.board.slack(slack)}</span>}
+          </div>
+          <label className="tk-field">
+            <span className="tk-label">{t.board.kindOfLink}</span>
+            <select className="tk-input" disabled={!canEdit} value={dependency.type} data-testid="link-type" onChange={(event) => onChange({ type: event.target.value as DependencyType })}>
+              {LINK_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t.dependencies.typeNames[type]} ({t.dependencies.types[type]})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="tk-row tk-row--between">
+            <button type="button" className="tk-textbtn" onClick={onShow}>
+              {t.board.showInPlan}
+            </button>
+            {canEdit && (
+              <button type="button" className="tk-textbtn tk-textbtn--danger" data-testid="link-remove" onClick={onRemove}>
+                {t.board.unlinkThis}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The tickets that belong to one entry, and a line to add one. */
+function TaskTickets({ projectId, task }: { projectId: string; task: Task }) {
+  const client = useQueryClient();
+  const list = useQuery({ queryKey: ['tickets', projectId], queryFn: () => api<{ tickets: Ticket[]; access: { can_edit: boolean } }>('GET', `/projects/${projectId}/tickets`), retry: false });
+  const [title, setTitle] = useState<string | null>(null);
+  const add = useMutation({
+    mutationFn: (name: string) => api('POST', `/projects/${projectId}/tickets`, { title: name, kind: 'task', task_id: task.id, trade_id: task.trade_id }),
+    onSuccess: () => {
+      setTitle(null);
+      return client.invalidateQueries({ queryKey: ['tickets', projectId] });
+    },
+  });
+  const mine = (list.data?.tickets ?? []).filter((ticket) => ticket.task_id === task.id);
+  return (
+    <div className="tk-stack" style={{ gap: 'var(--space-2)' }}>
+      {mine.length === 0 && <span className="tk-muted">{t.board.noTickets}</span>}
+      {mine.map((ticket) => (
+        <div key={ticket.id} className="tk-row tk-row--between" style={{ flexWrap: 'nowrap' }}>
+          <span style={{ overflowWrap: 'anywhere' }}>{ticket.title}</span>
+          <span className={'tk-badge ' + (ticket.status === 'done' ? 'tk-badge--ok' : ticket.status === 'in_progress' ? 'tk-badge--info' : 'tk-badge--outline')}>{t.tickets.statuses[ticket.status]}</span>
+        </div>
+      ))}
+      {add.isError && <ErrorMessage>{t.errors.unknown}</ErrorMessage>}
+      {list.data?.access.can_edit &&
+        (title === null ? (
+          <button type="button" className="tk-textbtn" style={{ alignSelf: 'flex-start' }} data-testid="ticket-new" onClick={() => setTitle('')}>
+            + {t.board.newTicket}
+          </button>
+        ) : (
+          <form
+            className="tk-row"
+            style={{ flexWrap: 'nowrap' }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (title.trim() !== '') add.mutate(title.trim());
+            }}
+          >
+            <input className="tk-input" autoFocus maxLength={255} placeholder={t.board.ticketTitle} aria-label={t.board.ticketTitle} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setTitle(null))} />
+            <button className="tk-btn tk-btn--primary" disabled={add.isPending || title.trim() === ''}>
+              {t.board.add}
+            </button>
+          </form>
+        ))}
+    </div>
+  );
+}
+
+function EntryView({ data, trades, task, canEdit, busy, error, reportCount, report, highlight, onHighlight, patch, change, link, changeLink, unlink, onRemove, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
+  const [wanted, setTab] = useState<'general' | 'links'>('general');
+  const [sub, setSub] = useState<'steps' | 'tickets'>('steps');
   const dates = data.computed.tasks[task.id];
   const isGroup = task.kind === 'group';
+  const tab = isGroup ? 'general' : wanted;
   const reports = mayReport(data, task);
   const trade = trades.find((option) => option.id === task.trade_id);
   const byId = new Map(data.tasks.map((other) => [other.id, other]));
   const predecessors = data.dependencies.filter((dependency) => dependency.successor_id === task.id);
   const successors = data.dependencies.filter((dependency) => dependency.predecessor_id === task.id);
   const overrun = dates?.deadline_overrun_days ?? 0;
-  const progress = (progress_percent: number) => change(() => api('PATCH', `/tasks/${task.id}/progress`, { progress_percent }));
   const waits = successors.some((dependency) => byId.get(dependency.successor_id)?.is_waiting);
   const offer = canEdit && task.kind === 'task' && !task.is_waiting && trade?.waiting_days && !waits ? trade : null;
   const linked = new Set([task.id, ...predecessors.map((dependency) => dependency.predecessor_id), ...successors.map((dependency) => dependency.successor_id)]);
   const candidates = data.tasks.filter((other) => other.kind !== 'group' && !linked.has(other.id));
-  const parent = task.parent_id ? byId.get(task.parent_id) : undefined;
+  const pathOf = (entry: Task | undefined) => {
+    const names: string[] = [];
+    for (let at = entry?.parent_id ? byId.get(entry.parent_id) : undefined; at; at = at.parent_id ? byId.get(at.parent_id) : undefined) names.unshift(at.name);
+    return names.join(', ');
+  };
+  const path = pathOf(task);
   const steps = task.steps ?? [];
   const below = data.tasks.filter((other) => other.parent_id === task.id).length;
   const variance = data.baseline?.tasks[task.id]?.finish_variance_days;
+  const done = data.progress[task.id] ?? task.progress_percent;
+  const stand = standOf(done, report);
+  const card = (dependency: Dependency, otherId: string) => (
+    <LinkCard
+      key={dependency.id}
+      dependency={dependency}
+      other={byId.get(otherId)}
+      path={pathOf(byId.get(otherId))}
+      slack={linkSlack(data.calendar, dependency.type, dependency.lag_days, data.computed.tasks[dependency.predecessor_id], data.computed.tasks[dependency.successor_id])}
+      canEdit={canEdit}
+      onChange={(changes) => changeLink(dependency, changes)}
+      onRemove={() => unlink([dependency])}
+      onShow={() => onSelect(otherId)}
+    />
+  );
 
   return (
     <aside className="tk-panel" data-testid="panel" aria-label={task.name}>
-      <header className="tk-panel__head">
-        <div style={{ minWidth: 0 }}>
-          <span className="tk-caption">{isGroup ? t.plan.area : task.is_waiting ? t.plan.legendWaiting : t.schedule.kinds[task.kind]}</span>
-          <h2 className="tk-panel__title" data-testid="panel-title">
-            {task.name}
-          </h2>
-        </div>
-        <div className="tk-row" style={{ flexWrap: 'nowrap', gap: 0 }}>
-          {canEdit && !isGroup && (
-            <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.board.edit} title={t.board.editHint} data-testid="panel-edit" onClick={() => onEdit(true)}>
-              <Icon name="edit" />
-            </button>
-          )}
-          <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.common.close} title={t.common.close} onClick={onClose}>
-            <Icon name="x" />
+      {!isGroup && (
+        <div className="tk-ptabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'general'} data-testid="tab-general" onClick={() => setTab('general')}>
+            {t.board.tabGeneral}
+          </button>
+          <button role="tab" aria-selected={tab === 'links'} data-testid="tab-links" onClick={() => setTab('links')}>
+            {t.board.tabLinks}
+            <span className="tk-ptabs__count">{predecessors.length + successors.length}</span>
           </button>
         </div>
-      </header>
-      <div className="tk-panel__body">
-        <ErrorMessage>{error}</ErrorMessage>
-        <dl className="tk-facts">
-          {dates?.early_start && dates.early_finish && (
-            <>
-              <dt>{task.kind === 'milestone' ? t.board.msDate : t.board.period}</dt>
-              <dd className="tk-mono">{task.kind === 'milestone' ? formatDate(dates.early_start) : t.plan.dates(formatDate(dates.early_start), formatDate(dates.early_finish))}</dd>
-            </>
-          )}
-          {task.kind === 'task' && (
-            <>
-              <dt>{t.board.duration}</dt>
-              <dd>
-                {task.duration_days} {t.schedule.workdaysLong}
-              </dd>
-            </>
-          )}
-          {!isGroup && !task.is_waiting && (
-            <>
-              <dt>{t.plan.trade}</dt>
-              <dd>{trade ? <TradeChip trade={trade} /> : <span className="tk-muted">{t.schedule.noTrade}</span>}</dd>
-            </>
-          )}
-          {task.kind === 'task' && task.workers !== null && (
-            <>
-              <dt>{t.board.workers}</dt>
-              <dd>{task.workers}</dd>
-            </>
-          )}
-          {parent && (
-            <>
-              <dt>{t.plan.area}</dt>
-              <dd>{parent.name}</dd>
-            </>
-          )}
-          {isGroup && (
-            <>
-              <dt>{t.board.content}</dt>
-              <dd>{t.board.entries(below)}</dd>
-            </>
-          )}
-          {!isGroup && (
-            <>
-              <dt>{t.board.fixation}</dt>
-              <dd>{task.is_contractual ? t.schedule.contractual : task.start_date ? t.board.fixedOn(formatDate(task.start_date)) : t.board.flexible}</dd>
-            </>
-          )}
-        </dl>
-        <div className="tk-row">
-          {isGroup ? (
-            <span className="tk-badge">{data.progress[task.id] ?? 0} %</span>
-          ) : overrun > 0 ? (
-            <span className="tk-badge tk-badge--danger">{t.deadline.late(overrun)}</span>
-          ) : dates?.critical ? (
-            <span className="tk-badge tk-badge--danger" title={t.schedule.criticalHint}>
-              {(dates.total_float_days ?? 0) < 0 ? t.schedule.negativeFloat(dates.total_float_days ?? 0) : t.schedule.critical}
-            </span>
-          ) : (
-            dates && dates.total_float_days !== null && <span className="tk-badge">{t.plan.float(dates.total_float_days)}</span>
-          )}
-          {task.is_end && <span className="tk-badge tk-badge--brand">{t.board.end}</span>}
-          {task.sequence_id && <span className="tk-badge tk-badge--outline">{t.board.fromSequence}</span>}
-          {variance !== null && variance !== undefined && variance !== 0 && <span className={'tk-badge ' + (variance > 0 ? 'tk-badge--danger' : 'tk-badge--info')}>{variance > 0 ? t.baseline.later(variance) : t.baseline.earlier(-variance)}</span>}
-        </div>
-
-        {!isGroup && !task.is_waiting && (
-          <Section title={t.board.status}>
-            {!reports ? (
-              <span>{task.kind === 'milestone' ? (task.progress_percent >= 100 ? t.progress.reached : t.progress.open) : `${task.progress_percent} %`}</span>
-            ) : task.kind === 'milestone' ? (
-              <label className="tk-check">
-                <input type="checkbox" checked={task.progress_percent >= 100} disabled={busy} onChange={(event) => progress(event.target.checked ? 100 : 0)} />
-                {t.progress.reached}
-              </label>
-            ) : (
-              <div className="tk-seg" role="group" aria-label={t.progress.label}>
-                {[0, 25, 50, 75, 100].map((step) => (
-                  <button key={step} aria-pressed={task.progress_percent === step} disabled={busy} onClick={() => progress(step)}>
-                    {step} %
-                  </button>
-                ))}
-              </div>
-            )}
-            {(reports || reportCount > 0) && (
-              <div>
-                <button className="tk-btn" data-testid="panel-report" onClick={onReports}>
-                  <Icon name="flag" />
-                  {reports ? t.board.report(reportCount) : t.plan.reportsRead(reportCount)}
-                </button>
-              </div>
-            )}
-          </Section>
+      )}
+      <div className="tk-panel__tools">
+        {tab === 'general' && (reports || reportCount > 0) && !isGroup && (
+          <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.board.history(reportCount)} title={t.board.history(reportCount)} onClick={onReports}>
+            <Icon name="history" />
+          </button>
         )}
-
-        {steps.length > 0 && (
-          <Section title={task.kind === 'milestone' ? t.board.criteria : t.board.steps}>
-            {steps.map((step, index) => (
-              <label key={index} className="tk-check">
-                <input type="checkbox" checked={step.done ?? false} disabled={!canEdit} onChange={(event) => patch(task, { steps: steps.map((other, at) => (at === index ? { ...other, done: event.target.checked } : other)) })} />
-                {step.text}
-              </label>
-            ))}
-          </Section>
+        {tab === 'general' && canEdit && !isGroup && (
+          <button className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.board.edit} title={t.board.editHint} data-testid="panel-edit" onClick={() => onEdit(true)}>
+            <Icon name="edit" />
+          </button>
         )}
-
-        {!isGroup && (
-          <Section
-            title={t.board.links}
-            action={
-              canEdit && predecessors.length + successors.length > 0 ? (
-                <button className="tk-textbtn tk-textbtn--danger" data-testid="unlink-all" onClick={() => unlink([...predecessors, ...successors])}>
-                  {t.board.unlinkAll}
-                </button>
-              ) : undefined
-            }
-          >
-            {predecessors.length + successors.length === 0 && <span className="tk-muted">{t.board.noLinks}</span>}
-            {predecessors.map((dependency) => (
-              <LinkEditor key={dependency.id} dependency={dependency} other={byId.get(dependency.predecessor_id)} label={t.board.predecessor} canEdit={canEdit} onChange={(changes) => changeLink(dependency, changes)} onRemove={() => unlink([dependency])} />
-            ))}
-            {successors.map((dependency) => (
-              <LinkEditor key={dependency.id} dependency={dependency} other={byId.get(dependency.successor_id)} label={t.board.successor} canEdit={canEdit} onChange={(changes) => changeLink(dependency, changes)} onRemove={() => unlink([dependency])} />
-            ))}
-            {canEdit && candidates.length > 0 && (
-              <div className="tk-row" style={{ flexWrap: 'nowrap' }}>
-                <select className="tk-input" value="" aria-label={t.board.addPredecessor} data-testid="add-predecessor" onChange={(event) => event.target.value && link(event.target.value, task.id)}>
-                  <option value="">{t.board.addPredecessor}</option>
-                  {candidates.map((other) => (
-                    <option key={other.id} value={other.id}>
-                      {other.name}
-                    </option>
-                  ))}
-                </select>
-                <select className="tk-input" value="" aria-label={t.board.addSuccessor} onChange={(event) => event.target.value && link(task.id, event.target.value)}>
-                  <option value="">{t.board.addSuccessor}</option>
-                  {candidates.map((other) => (
-                    <option key={other.id} value={other.id}>
-                      {other.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {(predecessors.length > 0 || successors.length > 0) && (
-              <div className="tk-row">
-                {[...predecessors.map((dependency) => dependency.predecessor_id), ...successors.map((dependency) => dependency.successor_id)].slice(0, 6).map((id) => (
-                  <button key={id} className="tk-textbtn" onClick={() => onSelect(id)}>
-                    → {byId.get(id)?.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </Section>
-        )}
-
-        {offer && (
-          <div>
-            <button className="tk-btn" disabled={busy} title={t.plan.addWaitingHint(offer.name)} data-testid="add-waiting" onClick={() => change(() => api('POST', `/tasks/${task.id}/waiting`))}>
-              <Icon name="clock" />
-              {t.plan.addWaiting(offer.waiting_name ?? t.trades.waitingDefault, offer.waiting_days ?? 1)}
-            </button>
-          </div>
-        )}
+        <button className="tk-btn tk-btn--icon tk-panel__close" aria-label={t.common.close} title={t.common.close} onClick={onClose}>
+          <Icon name="x" />
+        </button>
       </div>
+      {tab === 'general' ? (
+        <div className="tk-panel__body">
+          <ErrorMessage>{error}</ErrorMessage>
+          <div className="tk-panel__lead">
+            <span className="tk-caption">{isGroup ? t.plan.area : task.is_waiting ? t.plan.legendWaiting : t.schedule.kinds[task.kind]}</span>
+            <h2 className="tk-panel__title" data-testid="panel-title">
+              {task.name}
+            </h2>
+            {dates?.early_start && dates.early_finish && (
+              <span className="tk-row" style={{ gap: 'var(--space-2)' }}>
+                {task.kind === 'milestone' ? formatDate(dates.early_start) : t.plan.dates(formatDate(dates.early_start), formatDate(dates.early_finish))}
+                {!isGroup && (task.start_date || task.is_contractual) && (
+                  <span className="tk-panel__pin" title={task.is_contractual ? t.schedule.contractual : t.board.fixedOn(formatDate(task.start_date ?? dates.early_start))}>
+                    <Icon name="lock" />
+                  </span>
+                )}
+              </span>
+            )}
+            {task.kind === 'task' && <span>{t.board.workdaysN(task.duration_days ?? 1)}</span>}
+            {isGroup && <span>{t.board.entries(below)}</span>}
+          </div>
+          <div className="tk-panel__meta">
+            {!isGroup && !task.is_waiting && (
+              <div>
+                <Icon name="trade" />
+                {trade ? <TradeChip trade={trade} /> : <span className="tk-muted">{t.schedule.noTrade}</span>}
+                {task.kind === 'task' && task.workers !== null && <span className="tk-muted">{t.board.workersLong(task.workers)}</span>}
+              </div>
+            )}
+            {path !== '' && (
+              <div>
+                <Icon name="folder" />
+                <span>{path}</span>
+              </div>
+            )}
+          </div>
+          <div className="tk-row">
+            {isGroup ? (
+              <span className="tk-badge">{done} %</span>
+            ) : overrun > 0 ? (
+              <span className="tk-badge tk-badge--danger">{t.deadline.late(overrun)}</span>
+            ) : dates?.critical ? (
+              <span className="tk-badge tk-badge--danger" title={t.schedule.criticalHint}>
+                {(dates.total_float_days ?? 0) < 0 ? t.schedule.negativeFloat(dates.total_float_days ?? 0) : t.schedule.critical}
+              </span>
+            ) : (
+              dates && dates.total_float_days !== null && <span className="tk-badge">{t.plan.float(dates.total_float_days)}</span>
+            )}
+            {task.is_end && <span className="tk-badge tk-badge--brand">{t.board.end}</span>}
+            {task.sequence_id && <span className="tk-badge tk-badge--outline">{t.board.fromSequence}</span>}
+            {variance !== null && variance !== undefined && variance !== 0 && <span className={'tk-badge ' + (variance > 0 ? 'tk-badge--danger' : 'tk-badge--info')}>{variance > 0 ? t.baseline.later(variance) : t.baseline.earlier(-variance)}</span>}
+          </div>
+
+          {!isGroup && !task.is_waiting && (
+            <section className="tk-stand" data-testid="stand">
+              <div className="tk-row tk-row--between" style={{ flexWrap: 'nowrap' }}>
+                <h3 className="tk-stand__title">{t.board.currentStand}</h3>
+                <span className={'tk-badge tk-stand__badge ' + STAND_BADGE[stand]} data-testid="stand-badge">
+                  {t.board.stands[stand]}
+                  <b>{task.kind === 'milestone' ? (done >= 100 ? t.progress.reached : t.progress.open) : `${done} %`}</b>
+                </span>
+              </div>
+              {!report ? (
+                <span className="tk-muted">{t.board.noStand}</span>
+              ) : (
+                <>
+                  {report.reason && <strong>{t.board.standCause(t.reports.reasons[report.reason] ?? t.reports.reasons.other)}</strong>}
+                  {report.text && <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{report.text}</span>}
+                  <span className="tk-caption">
+                    {report.author ?? t.reports.unknownAuthor}, {formatDateTime(report.created_at)}
+                  </span>
+                </>
+              )}
+              {reports ? (
+                <button className="tk-btn tk-btn--primary tk-stand__btn" disabled={busy} data-testid="panel-report" onClick={onReports}>
+                  {t.board.newStand}
+                </button>
+              ) : (
+                reportCount > 0 && (
+                  <button className="tk-btn tk-stand__btn" data-testid="panel-report" onClick={onReports}>
+                    {t.plan.reportsRead(reportCount)}
+                  </button>
+                )
+              )}
+            </section>
+          )}
+
+          {!isGroup && (
+            <div>
+              <div className="tk-subtabs" role="tablist">
+                <button role="tab" aria-selected={sub === 'steps'} onClick={() => setSub('steps')}>
+                  {task.kind === 'milestone' ? t.board.criteria : t.board.tabSteps}
+                </button>
+                <button role="tab" aria-selected={sub === 'tickets'} data-testid="tab-tickets" onClick={() => setSub('tickets')}>
+                  {t.board.tabTickets}
+                </button>
+              </div>
+              <div className="tk-stack" style={{ gap: 'var(--space-2)', paddingTop: 'var(--space-3)' }}>
+                {sub === 'tickets' ? (
+                  <TaskTickets projectId={data.project.id} task={task} />
+                ) : steps.length === 0 ? (
+                  <span className="tk-muted">{task.kind === 'milestone' ? t.board.noCriteria : t.board.noSteps}</span>
+                ) : (
+                  steps.map((step, index) => (
+                    <label key={index} className="tk-check">
+                      <input type="checkbox" checked={step.done ?? false} disabled={!canEdit} onChange={(event) => patch(task, { steps: steps.map((other, at) => (at === index ? { ...other, done: event.target.checked } : other)) })} />
+                      {step.text}
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {offer && (
+            <div>
+              <button className="tk-btn" disabled={busy} title={t.plan.addWaitingHint(offer.name)} data-testid="add-waiting" onClick={() => change(() => api('POST', `/tasks/${task.id}/waiting`))}>
+                <Icon name="clock" />
+                {t.plan.addWaiting(offer.waiting_name ?? t.trades.waitingDefault, offer.waiting_days ?? 1)}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="tk-panel__body" data-testid="panel-links">
+          <ErrorMessage>{error}</ErrorMessage>
+          <label className="tk-switch" title={t.board.highlightHint}>
+            <input type="checkbox" checked={highlight} data-testid="highlight" onChange={(event) => onHighlight(event.target.checked)} />
+            {t.board.highlightAll}
+          </label>
+          {predecessors.length + successors.length === 0 && <span className="tk-muted">{t.board.noLinks}</span>}
+          {predecessors.length > 0 && (
+            <div className="tk-stack" style={{ gap: 'var(--space-2)' }}>
+              <h3 className="tk-panel__sub">{t.board.predecessors}</h3>
+              {predecessors.map((dependency) => card(dependency, dependency.predecessor_id))}
+            </div>
+          )}
+          {successors.length > 0 && (
+            <div className="tk-stack" style={{ gap: 'var(--space-2)' }}>
+              <h3 className="tk-panel__sub">{t.board.successors}</h3>
+              {successors.map((dependency) => card(dependency, dependency.successor_id))}
+            </div>
+          )}
+          {canEdit && candidates.length > 0 && (
+            <div className="tk-stack" style={{ gap: 'var(--space-2)' }}>
+              <select className="tk-input" value="" aria-label={t.board.addPredecessor} data-testid="add-predecessor" onChange={(event) => event.target.value && link(event.target.value, task.id)}>
+                <option value="">{t.board.addPredecessor}</option>
+                {candidates.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {other.name}
+                  </option>
+                ))}
+              </select>
+              <select className="tk-input" value="" aria-label={t.board.addSuccessor} onChange={(event) => event.target.value && link(task.id, event.target.value)}>
+                <option value="">{t.board.addSuccessor}</option>
+                {candidates.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {other.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {canEdit && predecessors.length + successors.length > 0 && (
+            <button className="tk-textbtn tk-textbtn--danger" style={{ alignSelf: 'center' }} data-testid="unlink-all" onClick={() => unlink([...predecessors, ...successors])}>
+              {t.board.unlinkEvery}
+            </button>
+          )}
+        </div>
+      )}
       <footer className="tk-panel__foot">
-        {canEdit ? (
+        {canEdit && tab === 'general' ? (
           <button className="tk-textbtn tk-textbtn--danger" data-testid="panel-delete" onClick={() => onRemove([task.id])}>
             {t.schedule.remove}
           </button>

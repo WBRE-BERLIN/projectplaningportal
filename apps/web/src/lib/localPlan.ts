@@ -108,3 +108,17 @@ function recomputed(next: ScheduleData, previous: ScheduleData): ScheduleData {
   const computed = recompute(next);
   return computed.ok ? { ...next, computed } : previous;
 }
+
+/**
+ * The ids to delete, plus every waiting time that only follows entries which go: a drying time
+ * has no purpose without the work it waits for. One that also follows something that stays is kept.
+ */
+export function withTheirWaits(ids: string[], tasks: Pick<Task, 'id' | 'is_waiting'>[], dependencies: Pick<Dependency, 'predecessor_id' | 'successor_id'>[]): string[] {
+  const going = new Set(ids);
+  for (const task of tasks) {
+    if (!task.is_waiting || going.has(task.id)) continue;
+    const before = dependencies.filter((dependency) => dependency.successor_id === task.id);
+    if (before.length > 0 && before.every((dependency) => ids.includes(dependency.predecessor_id))) going.add(task.id);
+  }
+  return [...going];
+}

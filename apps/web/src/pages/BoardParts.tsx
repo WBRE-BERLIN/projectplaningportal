@@ -1,8 +1,9 @@
 import { weekday } from '@takto/scheduling';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, type Closure, type Dependency, type DependencyType, type Task } from '../api';
-import { ErrorMessage, Icon } from '../components/ui';
-import { errorText, t } from '../i18n/de';
+import { api, ApiError, type Closure, type ComputedTask, type Dependency, type DependencyType, type Task, type Trade } from '../api';
+import { ErrorMessage, Icon, TradeChip } from '../components/ui';
+import { errorText, formatDate, t } from '../i18n/de';
+import { STAND_COLOR, type Stand } from '../lib/stand';
 import { isoWeek, xOf, type Timeline } from '../lib/gantt';
 
 /** Small parts of the plan board: menus, the bar on top, the time scale, popovers. */
@@ -441,6 +442,57 @@ export function ClosureDialog({ projectId, kind, day, existing, onClose, onSaved
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * What shows when the pointer rests on a card: progress as a ring, the dates and how the end
+ * compares with the baseline (`variance` undefined: there is no baseline).
+ */
+export function HoverCard({ task, trade, dates, done, stand, variance, x, top, bottom }: { task: Task; trade: Trade | undefined; dates: ComputedTask | undefined; done: number; stand: Stand; variance: number | null | undefined; x: number; top: number; bottom: number }) {
+  const R = 34;
+  const round = 2 * Math.PI * R;
+  const below = bottom + 200 < window.innerHeight;
+  const note =
+    variance !== undefined && variance !== null
+      ? variance === 0
+        ? { tone: 'ok', text: t.board.endsOnPlan }
+        : variance > 0
+          ? { tone: 'danger', text: t.board.endsLater(variance) }
+          : { tone: 'info', text: t.board.endsEarlier(-variance) }
+      : dates?.critical
+        ? { tone: 'danger', text: t.board.noFloat }
+        : dates && dates.total_float_days !== null
+          ? { tone: 'ok', text: t.plan.float(dates.total_float_days) }
+          : null;
+  const period = dates?.early_start && dates.early_finish ? t.plan.dates(formatDate(dates.early_start), formatDate(dates.early_finish)) : null;
+  return (
+    <div className="tk-hovercard" role="tooltip" data-testid="hover-card" style={{ left: Math.min(x, window.innerWidth - 372), ...(below ? { top: bottom + 8 } : { bottom: window.innerHeight - top + 8 }) }}>
+      <div className="tk-hovercard__main">
+        <div className="tk-ring" style={{ ['--c' as string]: STAND_COLOR[stand] }}>
+          <svg viewBox="0 0 84 84" width="84" height="84" aria-hidden="true">
+            <circle cx="42" cy="42" r={R} className="tk-ring__track" />
+            <circle cx="42" cy="42" r={R} className="tk-ring__value" strokeDasharray={`${(Math.min(100, done) / 100) * round} ${round}`} transform="rotate(-90 42 42)" />
+          </svg>
+          <span>
+            <b>{done} %</b>
+            {t.board.stands[stand]}
+          </span>
+        </div>
+        <div className="tk-hovercard__text">
+          <strong>{task.name}</strong>
+          {period && <span>{period}</span>}
+          <span>{t.board.workdaysN(task.duration_days ?? 1)}</span>
+          {task.is_waiting ? <span className="tk-muted">{t.plan.legendWaiting}</span> : trade ? <TradeChip trade={trade} /> : null}
+        </div>
+      </div>
+      {note && (
+        <div className={'tk-hovercard__note tk-hovercard__note--' + note.tone}>
+          <b>{note.text}</b>
+          {period && <span>{period}</span>}
+        </div>
+      )}
     </div>
   );
 }

@@ -6,10 +6,11 @@ import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { buildAreas, cardStatus, weeklyLoad, type AreaRow, type CardStatus } from '../lib/areaPlan';
 import { isoWeek, linkPathAt, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Anchor } from '../lib/gantt';
-import { isLocal } from '../lib/localPlan';
+import { isLocal, withTheirWaits } from '../lib/localPlan';
+import { latestReports, STAND_COLOR, standOf, STANDS } from '../lib/stand';
 import { buildRows, filterTasks, isFiltering, type TaskFilter } from '../lib/taskTree';
 import { COLOR_MODES, EntryPanel, FilterPanel, type ColorMode, type Draft } from './BoardPanel';
-import { BoardScale, ClosureDialog, LinkEditor, Menu, PlanBar, Popover, SCALE_HEIGHT, ShortcutsDialog, ZOOM_MAX, ZOOM_MIN, ZoomSlider, type MenuEntry } from './BoardParts';
+import { BoardScale, ClosureDialog, HoverCard, LinkEditor, Menu, PlanBar, Popover, SCALE_HEIGHT, ShortcutsDialog, ZOOM_MAX, ZOOM_MIN, ZoomSlider, type MenuEntry } from './BoardParts';
 import { SequencesDialog, VersionsDialog } from './PlanExtras';
 import { isNarrow, todayDay, useBarDrag, usePlan, usePlanScroll, useStored } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
@@ -86,6 +87,12 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const [linkPop, setLinkPop] = useState<{ id: string; x: number; y: number } | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [tip, setTip] = useState<{ id: string; x: number; top: number; bottom: number } | null>(null);
+  const tipTimer = useRef<number | undefined>(undefined);
+  const hideTip = () => {
+    window.clearTimeout(tipTimer.current);
+    setTip(null);
+  };
   const [dayLine, setDayLine] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; text: string; label: string; run: () => void } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -255,18 +262,15 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   const dragSource = dragging.drag?.mode === 'link' ? anchors.get(dragging.drag.id) : undefined;
   const width = timeline.days * dayWidth;
   const counts = reportCounts(reports);
-  const disrupted = new Set<string>();
-  for (const report of [...reports].reverse()) {
-    if (report.reason || report.state === 'delay' || report.state === 'disruption') disrupted.add(report.task_id);
-    else disrupted.delete(report.task_id);
-  }
+  const latest = latestReports(reports);
+  const standFor = (task: Task) => standOf(progress[task.id] ?? 0, latest.get(task.id));
   const single = selected.size === 1 ? (byId.get([...selected][0]) ?? null) : null;
   const chosen = tasks.filter((task) => selected.has(task.id));
   const focusSet = focus ? new Set([focus, ...dependencies.flatMap((dependency) => (dependency.predecessor_id === focus ? [dependency.successor_id] : dependency.successor_id === focus ? [dependency.predecessor_id] : []))]) : null;
   const popLink = linkPop ? dependencies.find((dependency) => dependency.id === linkPop.id) : undefined;
 
   const paint = (task: Task, start: number, finish: number): string => {
-    if (colorMode === 'status') return task.is_waiting ? 'var(--ink-muted)' : STATUS_COLOR[cardStatus(progress[task.id] ?? 0, start, finish, today)];
+    if (colorMode === 'status') return task.is_waiting ? 'var(--ink-muted)' : STAND_COLOR[standFor(task)];
     if (colorMode === 'variance') {
       const days = baseline?.tasks[task.id]?.finish_variance_days;
       return days === null || days === undefined ? 'var(--ink-muted)' : days > 0 ? 'var(--danger)' : days === 0 ? 'var(--ok)' : 'var(--info)';
@@ -309,9 +313,10 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
     return element ? timeline!.firstDay + Math.floor((element.scrollLeft + (element.clientWidth - SIDE) / 3) / dayWidth) : today;
   }
   function removeEntries(ids: string[]) {
-    const real = ids.filter((id) => !isLocal(id));
-    if (real.length === 0) return;
-    remove(real);
+    const picked = ids.filter((id) => !isLocal(id));
+    if (picked.length === 0) return;
+    // A waiting time goes with the work it follows.
+    remove(withTheirWaits(picked, tasks, dependencies));
     setSelected(new Set());
     if (panel === 'entry') closePanel();
   }
@@ -1038,6 +1043,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                           'aria-pressed': isSelected,
                           onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
                             if (event.button === 1) return;
+                            hideTip();
                             dragging.begin(event, task, 'move');
                           },
                           ...dragging.handlers(task),
@@ -1053,6 +1059,12 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                             } else select([task.id], true);
                           },
                           onDoubleClick: () => setFocus(focus === task.id ? null : task.id),
+                          onMouseEnter: (event: React.MouseEvent<HTMLElement>) => {
+                            const box = event.currentTarget.getBoundingClientRect();
+                            window.clearTimeout(tipTimer.current);
+                            tipTimer.current = window.setTimeout(() => setTip({ id: task.id, x: Math.max(box.left, 8), top: box.top, bottom: box.bottom }), 450);
+                          },
+                          onMouseLeave: hideTip,
                           onContextMenu: (event: React.MouseEvent) => {
                             event.preventDefault();
                             if (local) return;
@@ -1100,19 +1112,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                         const cardWidth = (box?.x2 ?? left) - left;
                         const status = cardStatus(done, item.start, item.finish, today);
                         const sub = [task.is_waiting ? t.plan.legendWaiting : trade?.name, `${task.duration_days ?? 1} ${t.schedule.workdays}`, task.workers ? t.board.workersShort(task.workers) : null, done > 0 ? `${done} %` : null].filter(Boolean).join(' · ');
-                        const tip = [
-                          task.name,
-                          t.plan.dates(formatDate(dates?.early_start ?? ''), formatDate(dates?.early_finish ?? '')) + ` (${task.duration_days ?? 1} ${t.schedule.workdays})`,
-                          task.is_waiting ? t.plan.legendWaiting : (trade?.name ?? t.schedule.noTrade),
-                          task.workers ? t.board.workersLong(task.workers) : null,
-                          `${t.board.status}: ${t.plan.statuses[status]}, ${done} %`,
-                          dates?.critical ? t.schedule.critical : dates?.total_float_days ? t.plan.float(dates.total_float_days) : null,
-                          task.start_date ? t.board.fixedOn(formatDate(task.start_date)) : null,
-                          (task.steps ?? []).length > 0 ? t.board.stepsDone((task.steps ?? []).filter((step) => step.done).length, (task.steps ?? []).length) : null,
-                          disrupted.has(task.id) ? t.plan.disrupted : null,
-                        ]
-                          .filter(Boolean)
-                          .join('\n');
+                        const stand = standFor(task);
                         return (
                           <div
                             key={task.id}
@@ -1120,7 +1120,6 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                             className={'tk-task' + (task.is_waiting ? ' tk-task--wait' : '') + (dates?.critical ? ' tk-task--critical' : '') + (done >= 100 ? ' tk-task--done' : '') + (cardWidth < 60 ? ' tk-task--tiny' : '') + state}
                             style={{ left, width: cardWidth, top: cards + item.lane * LANE, height: CARD, ['--c' as string]: color, cursor: canEdit ? 'grab' : 'pointer', touchAction: 'none' }}
                             aria-label={t.gantt.barLabel(task.name, formatDate(dates?.early_start ?? ''), formatDate(dates?.early_finish ?? ''))}
-                            title={tip}
                           >
                             {done > 0 && <i className="tk-task__fill" style={{ width: `${Math.min(100, done)}%` }} />}
                             <span className="tk-task__text">
@@ -1133,7 +1132,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                               {done >= 100 && <Icon name="check" />}
                             </span>
                             {count > 0 && (
-                              <i className={'tk-bar__flag' + (disrupted.has(task.id) ? ' tk-bar__flag--warn' : '')}>{disrupted.has(task.id) ? '!' : count}</i>
+                              <i className={'tk-bar__flag' + (stand === 'delay' || stand === 'disruption' ? ' tk-bar__flag--warn' : '')}>{stand === 'delay' || stand === 'disruption' ? '!' : count}</i>
                             )}
                             {canEdit && !local && <span className="tk-task__grip" data-handle="resize" title={t.plan.gripHint} onPointerDown={(event) => dragging.begin(event, task, 'resize')} />}
                             {dots}
@@ -1173,6 +1172,30 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                     {dragSource && dragging.drag && <path className="band" d={`M${dragging.drag.edge === 'start' ? dragSource.x1 : dragSource.x2} ${dragSource.y}L${dragging.drag.x} ${dragging.drag.y}`} />}
                   </svg>
                 )}
+                {dragSource &&
+                  dragging.drag &&
+                  (() => {
+                    const { drag } = dragging;
+                    const target = drag.target ? byId.get(drag.target) : undefined;
+                    const type = target && drag.side ? LINK_TYPE[`${drag.edge}-${drag.side}`] : undefined;
+                    const known = target && dependencies.some((dependency) => (dependency.predecessor_id === drag.id && dependency.successor_id === target.id) || (dependency.predecessor_id === target.id && dependency.successor_id === drag.id));
+                    const valid = Boolean(target && type && !known && target.kind !== 'group');
+                    return (
+                      <div className={'tk-linktip' + (valid ? ' tk-linktip--ok' : '')} style={{ left: drag.x + 18, top: drag.y + 14 }} data-testid="link-tip">
+                        <dl>
+                          <dt>{t.board.linkFrom}</dt>
+                          <dd>{byId.get(drag.id)?.name}</dd>
+                          <dt>{t.board.linkTo}</dt>
+                          <dd>{target?.name ?? '–'}</dd>
+                        </dl>
+                        {valid && type && <span className="tk-caption">{t.dependencies.typeNames[type]}</span>}
+                        <i>
+                          <Icon name={valid ? 'check' : 'x'} />
+                          {valid ? t.board.linkValid : t.board.linkInvalid}
+                        </i>
+                      </div>
+                    );
+                  })()}
                 {frame && <div className="tk-pb__frame" style={{ left: Math.min(frame.x0, frame.x1), top: Math.min(frame.y0, frame.y1), width: Math.abs(frame.x1 - frame.x0), height: Math.abs(frame.y1 - frame.y0) }} />}
                 {tasks.length === 0 && (
                   <div className="tk-pb__empty">
@@ -1225,6 +1248,9 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
               busy={busy}
               error={error}
               reportCount={panelTask ? (counts[panelTask.id] ?? 0) : 0}
+              report={panelTask ? latest.get(panelTask.id) : undefined}
+              highlight={panelTask !== null && focus === panelTask.id}
+              onHighlight={(on) => setFocus(on && panelTask ? panelTask.id : null)}
               patch={patch}
               change={change}
               link={link}
@@ -1325,21 +1351,34 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
           />
         </Popover>
       )}
+      {tip &&
+        !dragging.drag &&
+        !menu &&
+        (() => {
+          const task = byId.get(tip.id);
+          if (!task) return null;
+          return <HoverCard task={task} trade={task.trade_id ? tradeOf.get(task.trade_id) : undefined} dates={computed.tasks[task.id]} done={progress[task.id] ?? 0} stand={standFor(task)} variance={baseline ? (baseline.tasks[task.id]?.finish_variance_days ?? null) : undefined} x={tip.x} top={tip.top} bottom={tip.bottom} />;
+        })()}
       {legendAt && (
         <Popover x={legendAt.x} y={legendAt.y} title={t.board.legend} onClose={() => setLegendAt(null)}>
+          <div className="tk-standlegend">
+            {STANDS.map((stand) => (
+              <div key={stand}>
+                <i style={{ background: STAND_COLOR[stand] }} />
+                <span>
+                  <b>{t.board.stands[stand]}</b>
+                  <span className="tk-caption">{t.board.standHints[stand]}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <span className="tk-overline">{t.board.legendColors}</span>
           <div className="tk-legend" style={{ flexDirection: 'column', gap: 'var(--space-2)' }}>
             {colorMode === 'trade' &&
               usedTrades.map((trade) => (
                 <span key={trade.id}>
                   <i style={{ ['--c' as string]: `var(--trade-${trade.color})` }} />
                   {trade.name}
-                </span>
-              ))}
-            {colorMode === 'status' &&
-              (['done', 'running', 'late', 'open'] as const).map((status) => (
-                <span key={status}>
-                  <i style={{ ['--c' as string]: STATUS_COLOR[status] }} />
-                  {t.plan.statuses[status]}
                 </span>
               ))}
             {colorMode === 'variance' &&
