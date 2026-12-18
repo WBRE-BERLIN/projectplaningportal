@@ -106,3 +106,23 @@ describe('weeklyLoad', () => {
     expect(load.peak).toBe(3);
   });
 });
+
+describe('lines stay put', () => {
+  it('keeps an entry on its line when another one moves in front of it', () => {
+    const row = [task('g', 'group', null, 0), task('a', 'task', 'g', 0), task('m', 'milestone', 'g', 1)];
+    const before = buildAreas(row, { a: dates('2027-03-01', '2027-03-10'), m: dates('2027-03-05', '2027-03-05') });
+    const lanes = new Map(before[0].items.map((item) => [item.task.id, item.lane]));
+    expect(lanes.get('a')).toBe(0);
+    expect(lanes.get('m')).toBe(1);
+    // The milestone now starts first; without a memory it would take the first line.
+    const after = buildAreas(row, { a: dates('2027-03-02', '2027-03-10'), m: dates('2027-03-01', '2027-03-01') }, null, new Set(), lanes);
+    expect(new Map(after[0].items.map((item) => [item.task.id, item.lane]))).toEqual(lanes);
+  });
+
+  it('closes a line that is no longer needed', () => {
+    const row = [task('g', 'group', null, 0), task('a', 'task', 'g', 0), task('b', 'task', 'g', 1)];
+    const after = buildAreas(row, { a: dates('2027-03-01', '2027-03-02'), b: dates('2027-03-08', '2027-03-09') }, null, new Set(), new Map([['a', 1], ['b', 1]]));
+    expect(after[0].lanes).toBe(1);
+    expect(after[0].items.map((item) => item.lane)).toEqual([0, 0]);
+  });
+});

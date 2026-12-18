@@ -327,11 +327,22 @@ a { color: var(--brand); }
 .tk-bar .tk-bar__link { position: absolute; top: 50%; right: -18px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--surface); border: 2px solid var(--brand); cursor: crosshair; display: none; touch-action: none; }
 .tk-bar:hover .tk-bar__link, .tk-bar--selected .tk-bar__link { display: block; }
 .tk-bar--target { outline: 3px solid var(--brand); outline-offset: 2px; }
+/* Handles show on the bar under the pointer: two lines at the end to change the duration, a dot behind it to link. */
+.tk-bar:hover, .tk-bar:focus-visible { z-index: 2; }
+.tk-bar .tk-bar__grip::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 4px; border-left: 1px solid currentColor; border-right: 1px solid currentColor; opacity: 0; }
+.tk-bar:hover .tk-bar__grip::after, .tk-bar--selected .tk-bar__grip::after { opacity: .85; }
+/* Bridges the gap between bar and dot, so the dot does not vanish on the way to it. */
+.tk-bar .tk-bar__link::before { content: ""; position: absolute; inset: -8px -8px -8px -10px; }
+.tk-bar .tk-bar__link:hover { background: var(--brand); }
+/* Where a double click creates an entry. */
+.tk-plan__spot { position: absolute; height: 30px; display: grid; place-items: center; border: 1px dashed var(--brand); border-radius: var(--radius-md); background: color-mix(in srgb, var(--brand) 10%, transparent); color: var(--brand); pointer-events: none; }
+.tk-plan__spot .tk-icon { width: 14px; height: 14px; }
 .tk-bar__flag { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; pointer-events: none; }
 .tk-bar__flag--warn { background: var(--warn-soft); border-color: var(--warn); }
 @media (pointer: coarse) {
   .tk-bar .tk-bar__link { display: block; width: 20px; height: 20px; margin-top: -10px; right: -24px; }
   .tk-bar .tk-bar__grip { width: 18px; }
+  .tk-bar .tk-bar__grip::after { opacity: .85; }
 }
 
 /* Narrow screens: the side bar becomes a drawer, plan views use the page's own scrolling */

@@ -296,7 +296,7 @@ export const de = {
     count: (n: number) => (n === 1 ? '1 Vorgang' : `${n} Vorgänge`),
     emptyTitle: 'Der Terminplan ist noch leer',
     emptyText: 'Legen Sie Bereiche an, zum Beispiel Bauabschnitte oder Geschosse, und darin die Vorgänge. Jeder Bereich ist eine Zeile.',
-    help: 'Karte anklicken: bearbeiten. Karte ziehen: verschieben. Rechten Rand ziehen: Dauer ändern. Punkt am Kartenende auf eine andere Karte ziehen: verknüpfen. Doppelklick auf eine freie Stelle: Vorgang dort anlegen. Leere Fläche ziehen: Ausschnitt verschieben. Strg + Mausrad: Maßstab.',
+    help: 'Karte anklicken: bearbeiten. Karte ziehen: verschieben. Rechten Rand ziehen: Dauer ändern. Punkt am Kartenende auf eine andere Karte ziehen: verknüpfen. Doppelklick auf eine freie Stelle: Vorgang dort anlegen – das Pluszeichen zeigt, wo. Leere Fläche ziehen: Ausschnitt verschieben. Strg + Mausrad: Maßstab.',
     edit: (name: string) => `„${name}“ bearbeiten`,
     name: 'Bezeichnung',
     duration: 'Dauer in Arbeitstagen',
@@ -332,6 +332,8 @@ export const de = {
     loadWeek: (week: number, n: number) => `KW ${week}: ${n === 1 ? '1 Vorgang' : `${n} Vorgänge`}`,
     span: (start: string, finish: string) => `${start} – ${finish}`,
     fixed: 'Vertragstermin',
+    spotHint: 'Doppelklick: Vorgang hier anlegen',
+    gripHint: 'Ziehen: Dauer ändern',
   },
   gantt: {
     zoom: 'Maßstab',

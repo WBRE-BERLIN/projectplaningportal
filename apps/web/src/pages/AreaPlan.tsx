@@ -48,6 +48,9 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
   const SIDE = isNarrow() ? SIDE_NARROW : SIDE_WIDE;
   const scroller = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
+  const lanes = useRef<ReadonlyMap<string, number>>(new Map());
+  // Where a double click would create an entry: the row, the day and the line under the pointer.
+  const [spot, setSpot] = useState<{ row: string; day: number; lane: number } | null>(null);
 
   const data = schedule.data;
   const dayWidth = DAY_WIDTH[zoom];
@@ -60,7 +63,8 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
     : null;
   const scroll = usePlanScroll(scroller, timeline, SIDE, zoom, setZoom);
   const dragging = useBarDrag({
-    enabled: canEdit && !busy,
+    // Not held back while a change is being saved: the next drag can begin at once.
+    enabled: canEdit,
     dayWidth,
     area,
     onDrop: (task, mode, days, target) => {
@@ -85,7 +89,9 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
 
   const { tasks, computed, calendar, progress, baseline, dependencies } = data;
   const visible = filterTasks(tasks, computed.tasks, filter);
-  const rows = buildAreas(tasks, computed.tasks, visible, collapsed);
+  const rows = buildAreas(tasks, computed.tasks, visible, collapsed, lanes.current);
+  // Remembered so that an entry stays on its line when something next to it moves.
+  lanes.current = new Map([...lanes.current, ...rows.flatMap((row) => row.items.map((item) => [item.task.id, item.lane] as const))]);
   const today = todayDay();
 
   // Where every row and every card sits, so the arrows can run between rows.
@@ -174,7 +180,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
       return;
     }
     const start = parseDay(computed.tasks[task.id]?.early_start ?? '');
-    if (!canEdit || busy || start === null || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+    if (!canEdit || start === null || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     const step = event.key === 'ArrowRight' ? 1 : -1;
     if (event.shiftKey) {
@@ -372,11 +378,29 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                     className={'tk-plan__lane' + (place?.bar ? ' tk-plan__lane--group' : '')}
                     data-area={row.id ?? 'none'}
                     style={{ height: place?.height }}
+                    onPointerMove={(event) => {
+                      // Only over free space, and not while something is dragged or the view is moved.
+                      const day = event.target === event.currentTarget && canEdit && !row.collapsed && !dragging.drag && !scroll.panning && event.pointerType !== 'touch' ? scroll.dayAt(event.clientX) : null;
+                      if (day === null) {
+                        if (spot) setSpot(null);
+                        return;
+                      }
+                      const y = event.clientY - event.currentTarget.getBoundingClientRect().top - cards;
+                      const lane = Math.max(0, Math.min(row.lanes - 1, Math.floor(y / LANE)));
+                      const key = row.id ?? 'none';
+                      if (!spot || spot.row !== key || spot.day !== day || spot.lane !== lane) setSpot({ row: key, day, lane });
+                    }}
+                    onPointerLeave={() => spot && setSpot(null)}
                     onDoubleClick={(event) => {
                       const day = scroll.dayAt(event.clientX);
                       if (canEdit && !busy && !row.collapsed && event.target === event.currentTarget && day !== null) add('task', row.id, day);
                     }}
                   >
+                    {spot && spot.row === (row.id ?? 'none') && (
+                      <div className="tk-plan__spot" data-testid="spot" style={{ left: xOf(timeline, spot.day), width: Math.max(dayWidth, 26), top: cards + spot.lane * LANE }} title={t.plan.spotHint}>
+                        <Icon name="plus" />
+                      </div>
+                    )}
                     {place?.bar && row.span && (
                       <div className="tk-plan__sum" data-sum={row.id} style={{ left: xOf(timeline, row.span.start), width: xOf(timeline, row.span.finish + 1) - xOf(timeline, row.span.start), top: PAD + 2 }} />
                     )}
@@ -445,7 +469,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId, baselineId }: { 
                           {/* The handles capture the pointer; move and release bubble to the card's handlers. */}
                           {canEdit && (
                             <>
-                              <span className="tk-bar__grip" data-handle="resize" onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
+                              <span className="tk-bar__grip" data-handle="resize" title={t.plan.gripHint} onPointerDown={(event) => dragging.begin(event, task, 'resize')} />
                               <span className="tk-bar__link" data-handle="link" title={t.gantt.linkFrom(task.name)} onPointerDown={(event) => dragging.begin(event, task, 'link')} />
                             </>
                           )}

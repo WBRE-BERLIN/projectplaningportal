@@ -5,6 +5,7 @@ import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { isoWeek, offRanges, xOf, type Timeline } from '../lib/gantt';
+import { withLinkAdded, withTaskChanged } from '../lib/localPlan';
 import { historyOf, type History } from '../lib/undo';
 import { mayReport } from './ScheduleTools';
 
@@ -70,10 +71,18 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
   const version = schedule.data?.version ?? null;
   useEffect(() => setBaseVersion(version), [version]);
   const reload = () => client.invalidateQueries({ queryKey: key });
+  // Changes may overlap (a second drag before the first is saved). The plan is only loaded again
+  // when the last of them is through, so an older answer never replaces a newer state on screen.
+  const open = useRef(0);
   const run = useMutation({
     mutationFn: async (action: () => Promise<unknown>) => {
-      await action();
-      await reload();
+      open.current++;
+      try {
+        await action();
+      } finally {
+        open.current--;
+      }
+      if (open.current === 0) await reload();
     },
     onMutate: () => setError(null),
     onError: (e) => {
@@ -82,8 +91,14 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
       void reload();
     },
   });
+  /** Shows a change at once, with dates from the engine in the browser; the server's answer follows. */
+  const show = (change: (data: ScheduleData) => ScheduleData) => {
+    void client.cancelQueries({ queryKey: key });
+    client.setQueriesData<ScheduleData>({ queryKey: key }, (data) => (data ? change(data) : data));
+  };
   const history = historyOf(scheduleId);
-  const patch = (task: Task, changes: TaskChanges) =>
+  const patch = (task: Task, changes: TaskChanges) => {
+    show((data) => withTaskChanged(data, task.id, changes));
     run.mutate(async () => {
       const before = Object.fromEntries(Object.keys(changes).map((field) => [field, task[field as keyof Task]])) as TaskChanges;
       // A waiting time drops its trade; going back has to name it again.
@@ -91,7 +106,9 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
       await api('PATCH', `/tasks/${task.id}`, changes);
       history.record({ undo: () => api('PATCH', `/tasks/${task.id}`, before), redo: () => api('PATCH', `/tasks/${task.id}`, changes) });
     });
-  const link = (predecessor_id: string, successor_id: string) =>
+  };
+  const link = (predecessor_id: string, successor_id: string) => {
+    show((data) => withLinkAdded(data, predecessor_id, successor_id));
     run.mutate(async () => {
       const create = async () => (await api<{ dependency: Dependency }>('POST', `/schedules/${scheduleId}/dependencies`, { predecessor_id, successor_id })).dependency.id;
       let id = await create();
@@ -102,6 +119,7 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
         },
       });
     });
+  };
   return {
     schedule,
     trades,
