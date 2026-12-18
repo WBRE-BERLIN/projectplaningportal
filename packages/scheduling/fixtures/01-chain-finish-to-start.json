@@ -1,0 +1,91 @@
+{
+  "description": "Three entries in a row. The milestone is pushed by its predecessor and therefore dated on the day that ends at its point.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 5,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "M",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "B",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "B",
+        "successorId": "M",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-03-10",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-05",
+        "lateStart": "2027-03-01",
+        "lateFinish": "2027-03-05",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-03-08",
+        "earlyFinish": "2027-03-10",
+        "lateStart": "2027-03-08",
+        "lateFinish": "2027-03-10",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "M",
+        "earlyStart": "2027-03-10",
+        "earlyFinish": "2027-03-10",
+        "lateStart": "2027-03-10",
+        "lateFinish": "2027-03-10",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      }
+    ]
+  }
+}

@@ -26,6 +26,12 @@ class Schedule extends Model
         return $this->hasMany(Task::class);
     }
 
+    /** @return HasMany<Dependency, $this> */
+    public function dependencies(): HasMany
+    {
+        return $this->hasMany(Dependency::class);
+    }
+
     /** @return HasMany<ScheduleEvent, $this> */
     public function events(): HasMany
     {

@@ -1,0 +1,97 @@
+{
+  "description": "A, B and C form a cycle; D hangs behind it. E is unaffected but nothing is calculated.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "C",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "D",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "E",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "B",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "B",
+        "successorId": "C",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d3",
+        "predecessorId": "C",
+        "successorId": "A",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d4",
+        "predecessorId": "C",
+        "successorId": "D",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errors": [
+      {
+        "code": "cycle",
+        "taskIds": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ]
+      }
+    ]
+  }
+}

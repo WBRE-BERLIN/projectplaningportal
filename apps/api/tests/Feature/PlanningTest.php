@@ -118,7 +118,7 @@ class PlanningTest extends TestCase
         $s = $ids['schedule'];
 
         $this->postJson("/api/schedules/$s/tasks", ['kind' => 'task', 'name' => 'Rohbau'])
-            ->assertJsonPath('task.start_date', '2027-03-01')->assertJsonPath('task.duration_days', 1)->assertJsonPath('task.is_contractual', false);
+            ->assertJsonPath('task.start_date', null)->assertJsonPath('task.duration_days', 1)->assertJsonPath('task.is_contractual', false);
         $this->postJson("/api/schedules/$s/tasks", ['kind' => 'task', 'name' => 'Dach', 'start_date' => '2027-04-05', 'duration_days' => 10, 'is_contractual' => true])
             ->assertJsonPath('task.start_date', '2027-04-05')->assertJsonPath('task.duration_days', 10)->assertJsonPath('task.is_contractual', false);
         $this->postJson("/api/schedules/$s/tasks", ['kind' => 'milestone', 'name' => 'Übergabe', 'start_date' => '2027-09-30', 'duration_days' => 5, 'is_contractual' => true])
@@ -140,7 +140,8 @@ class PlanningTest extends TestCase
         $this->patchJson("/api/tasks/$milestone", ['duration_days' => 4, 'is_contractual' => true, 'start_date' => '2027-10-01'])
             ->assertOk()->assertJsonPath('task.duration_days', 0)->assertJsonPath('task.is_contractual', true)->assertJsonPath('task.start_date', '2027-10-01');
         $this->patchJson("/api/tasks/$task", ['name' => 'Rohbau EG'])
-            ->assertOk()->assertJsonPath('task.name', 'Rohbau EG')->assertJsonPath('task.duration_days', 20)->assertJsonPath('task.start_date', '2027-03-01');
+            ->assertOk()->assertJsonPath('task.name', 'Rohbau EG')->assertJsonPath('task.duration_days', 20)->assertJsonPath('task.start_date', null);
+        $this->patchJson("/api/tasks/$milestone", ['start_date' => null])->assertOk()->assertJsonPath('task.start_date', null)->assertJsonPath('task.is_contractual', true);
     }
 
     public function test_tasks_can_only_be_placed_below_groups_of_the_same_schedule(): void

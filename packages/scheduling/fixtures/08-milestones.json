@@ -1,0 +1,139 @@
+{
+  "description": "A start milestone, a milestone at the end of a task, and one two working days after it.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "M0",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "M1",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "M2",
+        "kind": "milestone",
+        "parentId": null,
+        "durationDays": null,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "M0",
+        "successorId": "A",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "A",
+        "successorId": "M1",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d3",
+        "predecessorId": "M1",
+        "successorId": "B",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d4",
+        "predecessorId": "A",
+        "successorId": "M2",
+        "type": "FS",
+        "lagDays": 2
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-03-04",
+    "tasks": [
+      {
+        "id": "M0",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-01",
+        "lateStart": "2027-03-01",
+        "lateFinish": "2027-03-01",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "A",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-02",
+        "lateStart": "2027-03-01",
+        "lateFinish": "2027-03-02",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "M1",
+        "earlyStart": "2027-03-02",
+        "earlyFinish": "2027-03-02",
+        "lateStart": "2027-03-03",
+        "lateFinish": "2027-03-03",
+        "totalFloatDays": 1,
+        "freeFloatDays": 0,
+        "critical": false
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-03-03",
+        "earlyFinish": "2027-03-03",
+        "lateStart": "2027-03-04",
+        "lateFinish": "2027-03-04",
+        "totalFloatDays": 1,
+        "freeFloatDays": 1,
+        "critical": false
+      },
+      {
+        "id": "M2",
+        "earlyStart": "2027-03-04",
+        "earlyFinish": "2027-03-04",
+        "lateStart": "2027-03-04",
+        "lateFinish": "2027-03-04",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      }
+    ]
+  }
+}

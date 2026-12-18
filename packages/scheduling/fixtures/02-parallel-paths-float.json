@@ -1,0 +1,91 @@
+{
+  "description": "Two paths into one task; the shorter one has three days of total and free float.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 5,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "C",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 1,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "C",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "B",
+        "successorId": "C",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-03-08",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-05",
+        "lateStart": "2027-03-01",
+        "lateFinish": "2027-03-05",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-02",
+        "lateStart": "2027-03-04",
+        "lateFinish": "2027-03-05",
+        "totalFloatDays": 3,
+        "freeFloatDays": 3,
+        "critical": false
+      },
+      {
+        "id": "C",
+        "earlyStart": "2027-03-08",
+        "earlyFinish": "2027-03-08",
+        "lateStart": "2027-03-08",
+        "lateFinish": "2027-03-08",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      }
+    ]
+  }
+}

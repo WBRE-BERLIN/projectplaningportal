@@ -1,0 +1,139 @@
+{
+  "description": "SS+2, FF+1, SF+6 and FS-1 from the same predecessor. The SF link makes A critical.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 4,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "C",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "D",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "E",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 2,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "B",
+        "type": "SS",
+        "lagDays": 2
+      },
+      {
+        "id": "d2",
+        "predecessorId": "A",
+        "successorId": "C",
+        "type": "FF",
+        "lagDays": 1
+      },
+      {
+        "id": "d3",
+        "predecessorId": "A",
+        "successorId": "D",
+        "type": "SF",
+        "lagDays": 6
+      },
+      {
+        "id": "d4",
+        "predecessorId": "A",
+        "successorId": "E",
+        "type": "FS",
+        "lagDays": -1
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-03-08",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-03-01",
+        "earlyFinish": "2027-03-04",
+        "lateStart": "2027-03-01",
+        "lateFinish": "2027-03-04",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-03-03",
+        "earlyFinish": "2027-03-05",
+        "lateStart": "2027-03-04",
+        "lateFinish": "2027-03-08",
+        "totalFloatDays": 1,
+        "freeFloatDays": 1,
+        "critical": false
+      },
+      {
+        "id": "C",
+        "earlyStart": "2027-03-04",
+        "earlyFinish": "2027-03-05",
+        "lateStart": "2027-03-05",
+        "lateFinish": "2027-03-08",
+        "totalFloatDays": 1,
+        "freeFloatDays": 1,
+        "critical": false
+      },
+      {
+        "id": "D",
+        "earlyStart": "2027-03-04",
+        "earlyFinish": "2027-03-08",
+        "lateStart": "2027-03-04",
+        "lateFinish": "2027-03-08",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "E",
+        "earlyStart": "2027-03-04",
+        "earlyFinish": "2027-03-05",
+        "lateStart": "2027-03-05",
+        "lateFinish": "2027-03-08",
+        "totalFloatDays": 1,
+        "freeFloatDays": 1,
+        "critical": false
+      }
+    ]
+  }
+}

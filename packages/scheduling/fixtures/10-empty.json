@@ -1,0 +1,23 @@
+{
+  "description": "A schedule without entries.",
+  "input": {
+    "projectStart": "2027-03-01",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": []
+    },
+    "tasks": [],
+    "dependencies": []
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": null,
+    "tasks": []
+  }
+}

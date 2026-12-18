@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
@@ -42,6 +43,9 @@ Route::prefix('api')->group(function () {
             Route::patch('/tasks/{id}', [TaskController::class, 'update']);
             Route::post('/tasks/{id}/move', [TaskController::class, 'move']);
             Route::delete('/tasks/{id}', [TaskController::class, 'destroy']);
+            Route::post('/schedules/{scheduleId}/dependencies', [DependencyController::class, 'store']);
+            Route::patch('/dependencies/{id}', [DependencyController::class, 'update']);
+            Route::delete('/dependencies/{id}', [DependencyController::class, 'destroy']);
         });
 
         Route::middleware(RequireOrganization::class.':admin')->group(function () {

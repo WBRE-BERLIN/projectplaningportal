@@ -96,11 +96,34 @@ export interface Task {
   name: string;
   /** Order among the siblings below the same parent. */
   position: number;
-  /** `YYYY-MM-DD`; groups have none. */
+  /** "Start no earlier than", `YYYY-MM-DD`. Null: as early as possible. Groups have none. */
   start_date: string | null;
   /** Working days; 0 for milestones, null for groups. */
   duration_days: number | null;
   is_contractual: boolean;
+}
+
+/** FS = Ende-Anfang (EA), SS = Anfang-Anfang (AA), FF = Ende-Ende (EE), SF = Anfang-Ende (AE). */
+export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
+
+export interface Dependency {
+  id: string;
+  predecessor_id: string;
+  successor_id: string;
+  type: DependencyType;
+  /** Working days, may be negative. */
+  lag_days: number;
+}
+
+/** What the scheduling engine on the server calculated for one entry. */
+export interface ComputedTask {
+  early_start: string | null;
+  early_finish: string | null;
+  late_start: string | null;
+  late_finish: string | null;
+  total_float_days: number | null;
+  free_float_days: number | null;
+  critical: boolean;
 }
 
 export interface ScheduleData {
@@ -109,4 +132,6 @@ export interface ScheduleData {
   version: number;
   project: { id: string; name: string; number: string | null; start_date: string };
   tasks: Task[];
+  dependencies: Dependency[];
+  computed: { ok: boolean; errors: { code: string }[]; project_finish: string | null; tasks: Record<string, ComputedTask> };
 }

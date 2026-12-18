@@ -1,0 +1,84 @@
+import type { IsoDate, WorkCalendarInput } from './types';
+
+/** Days since 1970-01-01 for a proleptic Gregorian date, or null if the text is no real date. */
+export function parseDay(date: unknown): number | null {
+  if (typeof date !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const ms = Date.UTC(year, month - 1, day);
+  const check = new Date(ms);
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  return Math.round(ms / 86_400_000);
+}
+
+export function formatDay(day: number): IsoDate {
+  return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** ISO weekday of a day number, 1 = Monday … 7 = Sunday. 1970-01-01 was a Thursday. */
+function weekday(day: number): number {
+  return ((((day + 3) % 7) + 7) % 7) + 1;
+}
+
+/**
+ * Numbers the working days from the project start: index 0 is the first working day on or after
+ * the project start. The engine calculates with these indices only.
+ */
+export class WorkCalendar {
+  private readonly worked: boolean[] = [];
+  private readonly holidays = new Set<number>();
+  /** Day numbers of the working days found so far; position = index. */
+  private readonly days: number[] = [];
+  private scanned: number;
+
+  /** @throws Error('invalid_calendar') if no weekday is worked or a date is malformed */
+  constructor(calendar: WorkCalendarInput, private readonly originDay: number) {
+    for (let i = 0; i <= 7; i++) this.worked.push(false);
+    if (!Array.isArray(calendar?.workingWeekdays) || !Array.isArray(calendar?.nonWorkingDates)) throw new Error('invalid_calendar');
+    for (const weekdayNumber of calendar.workingWeekdays) {
+      if (!Number.isInteger(weekdayNumber) || weekdayNumber < 1 || weekdayNumber > 7) throw new Error('invalid_calendar');
+      this.worked[weekdayNumber] = true;
+    }
+    if (!this.worked.includes(true)) throw new Error('invalid_calendar');
+    for (const date of calendar.nonWorkingDates) {
+      const day = parseDay(date);
+      if (day === null) throw new Error('invalid_calendar');
+      this.holidays.add(day);
+    }
+    this.scanned = originDay;
+  }
+
+  private isWorkingDay(day: number): boolean {
+    return this.worked[weekday(day)] && !this.holidays.has(day);
+  }
+
+  private scanOne(): void {
+    if (this.isWorkingDay(this.scanned)) this.days.push(this.scanned);
+    this.scanned++;
+  }
+
+  /** The date of the working day with this index (0 or greater). */
+  dayOf(index: number): number {
+    while (this.days.length <= index) this.scanOne();
+    return this.days[index];
+  }
+
+  dateOf(index: number): IsoDate {
+    return formatDay(this.dayOf(index));
+  }
+
+  /** Index of the first working day on or after this day; days before the project start give 0. */
+  indexOnOrAfter(day: number): number {
+    if (day <= this.originDay) return 0;
+    while (this.scanned <= day || this.days.length === 0 || this.days[this.days.length - 1] < day) this.scanOne();
+    let low = 0;
+    let high = this.days.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.days[middle] < day) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+}
