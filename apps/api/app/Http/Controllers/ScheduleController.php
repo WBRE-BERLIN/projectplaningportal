@@ -40,7 +40,10 @@ class ScheduleController extends Controller
                 'name' => $schedule->project->name,
                 'number' => $schedule->project->number,
                 'start_date' => $schedule->project->start_date,
+                ...$schedule->project->calendarToApi(),
             ],
+            // The work calendar as the engine takes it, so the client can tell working days apart.
+            'calendar' => $schedule->project->calendar(),
             'tasks' => $tasks->map(fn (Task $t) => $t->toApi()),
             'dependencies' => $dependencies->map(fn (Dependency $d) => $d->toApi()),
             // Dates, float and critical path as calculated by the engine. The server is authoritative.

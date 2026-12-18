@@ -89,6 +89,12 @@ export function Shell({ session }: { session: Session }) {
           <Icon name="gantt" />
           {t.nav.projects}
         </NavLink>
+        {current && !current.is_external && (
+          <NavLink className="tk-nav" to="/gewerke">
+            <Icon name="trade" />
+            {t.nav.trades}
+          </NavLink>
+        )}
         {current?.role === 'admin' && (
           <NavLink className="tk-nav" to="/mitglieder">
             <Icon name="user" />

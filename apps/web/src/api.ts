@@ -80,13 +80,37 @@ export interface PendingInvitation {
 
 export type TaskKind = 'task' | 'group' | 'milestone';
 
-export interface Project {
+export type Project = {
   id: string;
   name: string;
   number: string | null;
   /** `YYYY-MM-DD` */
   start_date: string;
   schedules: { id: string; name: string }[];
+} & ProjectCalendar;
+
+export interface Closure {
+  id: string;
+  name: string;
+  /** First and last closed day, `YYYY-MM-DD`. */
+  start_date: string;
+  end_date: string;
+}
+
+/** The work calendar of a project. */
+export interface ProjectCalendar {
+  /** Region whose public holidays are closed, e.g. `DE-BE`. Null: none. */
+  holiday_region: string | null;
+  /** ISO weekdays that are worked, 1 = Monday … 7 = Sunday. */
+  working_weekdays: number[];
+  closures: Closure[];
+}
+
+export interface Trade {
+  id: string;
+  name: string;
+  /** Number of the colour in the UI kit, 1 … 8. */
+  color: number;
 }
 
 export interface Task {
@@ -101,6 +125,8 @@ export interface Task {
   /** Working days; 0 for milestones, null for groups. */
   duration_days: number | null;
   is_contractual: boolean;
+  /** Groups have none. */
+  trade_id: string | null;
 }
 
 /** FS = Ende-Anfang (EA), SS = Anfang-Anfang (AA), FF = Ende-Ende (EE), SF = Anfang-Ende (AE). */
@@ -130,7 +156,9 @@ export interface ScheduleData {
   id: string;
   name: string;
   version: number;
-  project: { id: string; name: string; number: string | null; start_date: string };
+  project: { id: string; name: string; number: string | null; start_date: string } & ProjectCalendar;
+  /** The work calendar in the shape the scheduling engine takes. */
+  calendar: { workingWeekdays: number[]; nonWorkingDates: string[]; holidayRegion: string | null };
   tasks: Task[];
   dependencies: Dependency[];
   computed: { ok: boolean; errors: { code: string }[]; project_finish: string | null; tasks: Record<string, ComputedTask> };

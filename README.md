@@ -58,5 +58,6 @@ Vorhanden: Anmeldung (Microsoft und Passwort), Organisationen mit Wechsel, Rolle
 Mitgliederverwaltung. Projekte, Terminpläne und Vorgänge (Sammelvorgänge, Meilensteine)
 als bearbeitbare Liste mit Änderungsprotokoll. Abhängigkeiten (EA, AA, EE, AE mit Versatz) und die Netzplan-Engine
 in TypeScript und PHP: Endtermine, Gesamt- und freier Puffer, kritischer Pfad, Zykluserkennung, Montag bis Freitag
-als Arbeitstage. Noch nicht vorhanden: Feiertage je Bundesland und Betriebsferien, Gewerke, die Gantt-Ansicht,
+als Arbeitstage. Arbeitskalender je Projekt (Feiertage je Bundesland, Arbeitstage, arbeitsfreie Zeiten), Gewerke mit Farben
+und die Gantt-Ansicht (verschieben, Dauer ziehen, verknüpfen). Noch nicht vorhanden: Export (PDF, XLSX),
 Freigabe von Projekten für Externe, „Passwort vergessen“. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).

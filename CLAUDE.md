@@ -100,6 +100,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - **Frontend Web:** TypeScript, React, Vite, TanStack Query, Zustand. Wird gebaut (lokal oder in CI) und als statische Dateien nach `apps/api/public/app/` ausgeliefert – auf dem Server läuft kein Node.
 - **UI:** Takto UI Kit in `packages/ui` (Tokens + CSS-Klassen `tk-…`), framework-neutral.
 - **Auth:** Sitzungs-Cookie der Laravel-`web`-Gruppe mit CSRF-Schutz (SPA und API liegen auf derselben Domain; kein Token-Dienst). Zwei Anmeldewege: Microsoft Entra ID (OIDC) und E-Mail/Passwort. Details in `docs/adr/0002-auth-and-tenancy.md`.
+- **Kalender und Gewerke:** Der Arbeitskalender (Bundesland, Arbeitstage, arbeitsfreie Zeiten) gehört zum Projekt; Gewerke gehören zur Organisation.
 - **Mandanten:** Ein Benutzerkonto kann mehreren Organisationen angehören (`memberships` mit Rolle, intern oder extern). Die aktive Organisation steht in der Sitzung und wird nie aus Anfrageparametern gelesen; Routen mit Mandantendaten laufen über die Middleware `RequireOrganization`. Jede Mandantentabelle hat `organization_id`.
 - **Echtzeit:** Kein WebSocket. Clients fragen das Ereignisprotokoll (`schedule_events` mit fortlaufender Versionsnummer) im Abstand weniger Sekunden ab. Konflikte über Versionsnummern. Ein externer WebSocket-Dienst kann später ergänzt werden.
 - **Hintergrundarbeit:** Laravel-Scheduler und Datenbank-Queue, angestoßen per Cronjob.
@@ -116,6 +117,7 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Beide laufen gegen dieselben Golden-Test-Fixtures in `packages/scheduling/fixtures/*.json`. Eine Änderung an der Engine ändert immer beide Implementierungen und die Fixtures im selben PR.
 - Zeitrechnung in **Arbeitstagen** auf Basis des Kalenders; Datumswerte als `YYYY-MM-DD` ohne Zeitzone speichern.
 - Zyklen in Abhängigkeiten werden erkannt und abgelehnt, nicht stillschweigend aufgelöst.
+- Gesetzliche Feiertage je Bundesland berechnet die Engine selbst (`holidayRegion` im Kalender, Fixtures in `fixtures/holidays`); arbeitsfreie Zeiten eines Projekts kommen als `nonWorkingDates` hinein.
 - Jede Änderung an der Engine braucht Unit-Tests mit festen Beispielnetzplänen (Golden Tests).
 
 ### Daten und Historie
@@ -159,7 +161,7 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 
 - Code, Bezeichner und Commit-Messages auf Englisch; UI-Texte auf Deutsch über i18n-Dateien (Englisch als zweite Sprache vorbereiten).
 - TypeScript `strict`, keine `any` ohne Begründung im Kommentar.
-- Kleine, fokussierte Pull Requests; jede neue Funktion mit Tests.
+- Ein Release (= ein Pull Request) bündelt mehrere zusammengehörige Punkte, nicht nur einen; jede neue Funktion mit Tests.
 - Architekturentscheidungen als kurze ADR in `docs/adr/` festhalten.
 - Keine Geheimnisse im Repo; `.env.example` pflegen.
 - Releases haben eine Versionsnummer und einen Codenamen (Hertha-BSC-Legenden und -Spieler, nicht Reese). Liste, Reihenfolge und Verlauf stehen in `docs/releases.md`; Version und Codename in `apps/web/src/release.ts` und im PR-Titel.

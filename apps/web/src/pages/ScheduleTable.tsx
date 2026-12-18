@@ -1,53 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { api, ApiError, type ComputedTask, type ScheduleData, type Task, type TaskKind } from '../api';
-import { ErrorMessage, Icon } from '../components/ui';
+import { useState } from 'react';
+import { api, ApiError, type ComputedTask, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
+import { CommitInput } from '../components/CommitInput';
+import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { buildRows, moveTargets, type MoveTarget, type TaskRow } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-
-/** Text field that saves on blur or Enter and restores the old value on Escape. */
-function CommitInput({
-  value,
-  onCommit,
-  selectOnMount,
-  ...rest
-}: {
-  value: string;
-  onCommit: (value: string) => void;
-  selectOnMount?: boolean;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  const [draft, setDraft] = useState(value);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => setDraft(value), [value]);
-  useEffect(() => {
-    if (selectOnMount) ref.current?.select();
-  }, [selectOnMount]);
-
-  function commit() {
-    if (draft !== value && (rest.required ? draft.trim() !== '' : true) && (ref.current?.validity.valid ?? true)) onCommit(draft);
-    else setDraft(value);
-  }
-
-  return (
-    <input
-      {...rest}
-      ref={ref}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') {
-          setDraft(value);
-          // Blur after React has put the old value back, so nothing is saved.
-          const element = e.currentTarget;
-          setTimeout(() => element.blur());
-        }
-      }}
-    />
-  );
-}
 
 function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean }) {
   if (kind === 'milestone') {
@@ -73,6 +31,7 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
   const [fresh, setFresh] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
+  const trades = useQuery({ queryKey: ['trades'], queryFn: () => api<{ trades: Trade[] }>('GET', '/trades') }).data?.trades ?? [];
 
   // Dates and float come from the engine on the server, so every change reloads the schedule.
   const reload = () => client.invalidateQueries({ queryKey: key });
@@ -120,7 +79,7 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
     });
   }
 
-  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual'>>) =>
+  const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'trade_id'>>) =>
     change(() => api('PATCH', `/tasks/${task.id}`, changes));
   const move = (task: Task, target: MoveTarget) => change(() => api('POST', `/tasks/${task.id}/move`, target));
 
@@ -194,6 +153,7 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
               <th>{t.schedule.colFinish}</th>
               <th title={t.schedule.floatHint}>{t.schedule.colFloat}</th>
               <th>{t.schedule.colPredecessors}</th>
+              <th>{t.schedule.colTrade}</th>
               {canEdit && <th style={{ width: 1 }} />}
             </tr>
           </thead>
@@ -204,6 +164,7 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
               const isGroup = task.kind === 'group';
               const label = `${row.number} ${task.name}`;
               const dates = computed.tasks[task.id] as ComputedTask | undefined;
+              const trade = trades.find((option) => option.id === task.trade_id);
               const predecessors = dependencies
                 .filter((d) => d.successor_id === task.id)
                 .map((d) => `${numbers.get(d.predecessor_id) ?? '?'} ${t.dependencies.types[d.type]}${d.lag_days !== 0 ? ' ' + t.dependencies.lagText(d.lag_days) : ''}`)
@@ -336,6 +297,30 @@ export function ScheduleTable({ scheduleId, canEdit }: { scheduleId: string; can
                       </button>
                     ) : predecessors ? (
                       <span className="tk-mono">{predecessors}</span>
+                    ) : (
+                      <span className="tk-muted">–</span>
+                    )}
+                  </td>
+                  <td>
+                    {isGroup ? (
+                      <span className="tk-muted">–</span>
+                    ) : canEdit ? (
+                      <select
+                        className="tk-input"
+                        style={{ minWidth: 130, borderLeft: trade ? `4px solid var(--trade-${trade.color})` : undefined }}
+                        aria-label={`${t.schedule.colTrade}: ${label}`}
+                        value={task.trade_id ?? ''}
+                        onChange={(e) => update(task, { trade_id: e.target.value || null })}
+                      >
+                        <option value="">{t.schedule.noTrade}</option>
+                        {trades.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : trade ? (
+                      <TradeChip trade={trade} />
                     ) : (
                       <span className="tk-muted">–</span>
                     )}

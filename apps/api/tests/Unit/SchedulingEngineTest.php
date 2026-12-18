@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Scheduling\Engine;
+use App\Scheduling\Holidays;
 use App\Scheduling\WorkCalendar;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +32,34 @@ class SchedulingEngineTest extends TestCase
         $fixture = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame($fixture['expected'], (new Engine)->calculate($fixture['input']));
+    }
+
+    /** @return array<string, array{0: string, 1: int, 2: list<array{date: string, name: string}>}> */
+    public static function holidayCases(): array
+    {
+        $fixture = json_decode((string) file_get_contents(self::FIXTURES.'/holidays/cases.json'), true, flags: JSON_THROW_ON_ERROR);
+        $cases = [];
+        foreach ($fixture['cases'] as $case) {
+            $cases[$case['region'].' '.$case['year']] = [$case['region'], $case['year'], $case['expected']];
+        }
+
+        return $cases;
+    }
+
+    /** @param  list<array{date: string, name: string}>  $expected */
+    #[DataProvider('holidayCases')]
+    public function test_public_holidays(string $region, int $year, array $expected): void
+    {
+        $this->assertSame($expected, Holidays::of($region, $year));
+    }
+
+    public function test_calendar_closes_on_holidays_of_the_region_across_years(): void
+    {
+        $calendar = new WorkCalendar(['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => [], 'holidayRegion' => 'DE-BE'], WorkCalendar::parseDay('2027-12-23'));
+
+        $this->assertSame(['2027-12-23', '2027-12-24', '2027-12-27', '2027-12-31', '2028-01-03'], array_map($calendar->dateOf(...), [0, 1, 2, 6, 7]));
+        $this->assertFalse($calendar->isWorkingDay(WorkCalendar::parseDay('2027-05-06')));
+        $this->assertTrue($calendar->isWorkingDay(WorkCalendar::parseDay('2027-05-07')));
     }
 
     public function test_calendar_rejects_dates_that_do_not_exist(): void

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Role } from '../api';
+import type { Role, Trade } from '../api';
 import { t } from '../i18n/de';
 
 const paths = {
@@ -24,6 +24,9 @@ const paths = {
   edit: 'M4 20h4l10-10-4-4L4 16zM13 7l4 4',
   folder: 'M3 6h6l2 2h10v11H3z',
   diamond: 'M12 3l9 9-9 9-9-9z',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  trade: 'M4 20l9-9M11 5l3-2 7 7-2 3zM13 11l-2-2',
+  table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
 } as const;
 
 export function Icon({ name, large }: { name: keyof typeof paths; large?: boolean }) {
@@ -100,5 +103,14 @@ export function AuthCard({ children }: { children: ReactNode }) {
         <div className="tk-login">{children}</div>
       </div>
     </main>
+  );
+}
+
+/** Name of a trade with its colour. */
+export function TradeChip({ trade }: { trade: Trade }) {
+  return (
+    <span className="tk-trade" style={{ ['--c' as string]: `var(--trade-${trade.color})` }}>
+      {trade.name}
+    </span>
   );
 }

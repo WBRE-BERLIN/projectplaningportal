@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type Project, type Session } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, t } from '../i18n/de';
+import { CalendarDialog } from './CalendarDialog';
+import { Gantt } from './Gantt';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
 
@@ -13,10 +15,20 @@ export function ProjectPage({ session }: { session: Session }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  // The view is part of the address, so a link or a reload opens the same one.
+  const [search, setSearch] = useSearchParams();
+  const view = search.get('ansicht') === 'gantt' ? 'gantt' : 'table';
   const [error, setError] = useState<string | null>(null);
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
-  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['project', projectId] }), client.invalidateQueries({ queryKey: ['projects'] })]);
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ['project', projectId] }),
+      client.invalidateQueries({ queryKey: ['projects'] }),
+      // Project start and calendar move the dates of every schedule.
+      client.invalidateQueries({ queryKey: ['schedule'] }),
+    ]);
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onMutate: () => setError(null),
@@ -90,23 +102,29 @@ export function ProjectPage({ session }: { session: Session }) {
           </div>
           <h1 className="tk-h">{p.name}</h1>
         </div>
-        {rights.canPlan && (
-          <div className="tk-row">
-            <button className="tk-btn" onClick={() => setEditing(true)}>
-              <Icon name="edit" />
-              {t.projects.edit}
-            </button>
-            <button className="tk-btn tk-btn--danger" onClick={deleteProject}>
-              <Icon name="trash" />
-              {t.projects.delete}
-            </button>
-          </div>
-        )}
+        <div className="tk-row">
+          <button className="tk-btn" onClick={() => setCalendarOpen(true)}>
+            <Icon name="calendar" />
+            {t.calendar.open}
+          </button>
+          {rights.canPlan && (
+            <>
+              <button className="tk-btn" onClick={() => setEditing(true)}>
+                <Icon name="edit" />
+                {t.projects.edit}
+              </button>
+              <button className="tk-btn tk-btn--danger" onClick={deleteProject}>
+                <Icon name="trash" />
+                {t.projects.delete}
+              </button>
+            </>
+          )}
+        </div>
       </div>
       <div className="tk-row tk-row--between" style={{ borderBottom: '1px solid var(--line)', alignItems: 'flex-end' }}>
         <nav className="tk-tabs" style={{ borderBottom: 0 }}>
           {p.schedules.map((s) => (
-            <Link key={s.id} to={`/projekte/${p.id}/${s.id}`} aria-current={s.id === current.id ? 'page' : undefined}>
+            <Link key={s.id} to={`/projekte/${p.id}/${s.id}${view === 'gantt' ? '?ansicht=gantt' : ''}`} aria-current={s.id === current.id ? 'page' : undefined}>
               {s.name}
             </Link>
           ))}
@@ -131,7 +149,20 @@ export function ProjectPage({ session }: { session: Session }) {
         )}
       </div>
       <ErrorMessage>{error}</ErrorMessage>
-      <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+      <div className="tk-seg" role="group" aria-label={t.schedule.view}>
+        <button aria-pressed={view === 'table'} onClick={() => setSearch({}, { replace: true })}>
+          {t.schedule.viewTable}
+        </button>
+        <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
+          {t.schedule.viewGantt}
+        </button>
+      </div>
+      {view === 'gantt' ? (
+        <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+      ) : (
+        <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} />
+      )}
+      {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
       {editing && (
         <ProjectDialog
           project={p}

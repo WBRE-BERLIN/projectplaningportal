@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Project, type Session } from '../api';
 import { ErrorMessage, Icon, Logo } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
+import { RegionSelect } from './CalendarDialog';
 
 /** What the signed-in person may do with planning data in the current organization. */
 export function planningRights(session: Session) {
@@ -22,13 +23,28 @@ function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-export function ProjectDialog({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved: (project: Project) => void }) {
+/**
+ * Create or edit a project. `defaultRegion` prefills the holiday region of a new project,
+ * with the one another project of the organization uses.
+ */
+export function ProjectDialog({
+  project,
+  defaultRegion,
+  onClose,
+  onSaved,
+}: {
+  project?: Project;
+  defaultRegion?: string | null;
+  onClose: () => void;
+  onSaved: (project: Project) => void;
+}) {
   const [name, setName] = useState(project?.name ?? '');
   const [number, setNumber] = useState(project?.number ?? '');
   const [start, setStart] = useState(project?.start_date ?? today());
+  const [region, setRegion] = useState(project ? (project.holiday_region ?? '') : (defaultRegion ?? ''));
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), number: number.trim() || null, start_date: start };
+      const body = { name: name.trim(), number: number.trim() || null, start_date: start, holiday_region: region || null };
       return project ? api<Project>('PATCH', `/projects/${project.id}`, body) : api<Project>('POST', '/projects', body);
     },
     onSuccess: onSaved,
@@ -66,6 +82,11 @@ export function ProjectDialog({ project, onClose, onSaved }: { project?: Project
           <label className="tk-field">
             <span className="tk-label">{t.projects.start}</span>
             <input className="tk-input" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+          </label>
+          <label className="tk-field">
+            <span className="tk-label">{t.projects.region}</span>
+            <RegionSelect value={region} onChange={setRegion} />
+            <span className="tk-hint">{t.projects.regionHint}</span>
           </label>
           <ErrorMessage>{error}</ErrorMessage>
         </div>
@@ -160,6 +181,7 @@ export function Projects({ session }: { session: Session }) {
       )}
       {dialog && (
         <ProjectDialog
+          defaultRegion={list.find((p) => p.holiday_region)?.holiday_region}
           onClose={() => setDialog(false)}
           onSaved={(project) => {
             void client.invalidateQueries({ queryKey: ['projects'] });

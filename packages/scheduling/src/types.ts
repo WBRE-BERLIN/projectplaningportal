@@ -34,8 +34,10 @@ export interface DependencyInput {
 export interface WorkCalendarInput {
   /** ISO weekdays that are worked, 1 = Monday … 7 = Sunday. */
   workingWeekdays: number[];
-  /** Public holidays and company closures. */
+  /** Company closures and other single days without work. */
   nonWorkingDates: IsoDate[];
+  /** Region whose public holidays are closed too, e.g. `DE-BE`. Missing or null: none. */
+  holidayRegion?: string | null;
 }
 
 export interface ScheduleInput {

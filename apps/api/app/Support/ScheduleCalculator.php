@@ -28,8 +28,7 @@ class ScheduleCalculator
 
         return $this->engine->calculate([
             'projectStart' => $schedule->project->start_date,
-            // Holidays per federal state and company closures follow with the work calendar.
-            'calendar' => ['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => []],
+            'calendar' => $schedule->project->calendar(),
             'tasks' => $tasks->map(fn (Task $task) => [
                 'id' => $task->id,
                 'kind' => $task->kind->value,

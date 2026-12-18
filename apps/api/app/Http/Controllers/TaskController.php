@@ -7,7 +7,9 @@ use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\Task;
+use App\Models\Trade;
 use App\Support\ScheduleChanges;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -43,7 +45,8 @@ class TaskController extends Controller
                     'start_date' => null,
                     'duration_days' => 1,
                     'is_contractual' => false,
-                ]),
+                    'trade_id' => null,
+                ], $schedule->organization_id),
             ]);
 
             return ['task.created', $task->toApi(), $task];
@@ -59,7 +62,7 @@ class TaskController extends Controller
 
         [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
             $task->fill(array_intersect_key($data, ['name' => true]));
-            $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual'])));
+            $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual', 'trade_id']), $task->organization_id));
             $changed = $task->getDirty();
             $task->save();
 
@@ -127,25 +130,31 @@ class TaskController extends Controller
             'start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'duration_days' => ['sometimes', 'integer', 'min:1', 'max:5000'],
             'is_contractual' => ['sometimes', 'boolean'],
+            'trade_id' => ['sometimes', 'nullable', 'uuid'],
         ];
     }
 
     /**
-     * What a task of this kind stores: groups carry no dates of their own, milestones have no
-     * duration, and only milestones can be contractual.
+     * What a task of this kind stores: groups carry no dates and no trade of their own, milestones
+     * have no duration, and only milestones can be contractual.
      *
      * @param  array<string, mixed>  $input
      * @param  array<string, mixed>  $current
      * @return array<string, mixed>
      */
-    private function dates(TaskKind $kind, array $input, array $current): array
+    private function dates(TaskKind $kind, array $input, array $current, string $organizationId): array
     {
         $value = fn (string $key) => array_key_exists($key, $input) ? $input[$key] : $current[$key];
+        $trade = $value('trade_id');
+        if ($kind !== TaskKind::Group && $trade !== null && array_key_exists('trade_id', $input)) {
+            $known = Trade::query()->where('organization_id', $organizationId)->whereKey($trade)->exists();
+            abort_unless($known, 422, 'invalid_trade');
+        }
 
         return match ($kind) {
-            TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false],
-            TaskKind::Milestone => ['start_date' => $value('start_date'), 'duration_days' => 0, 'is_contractual' => (bool) $value('is_contractual')],
-            TaskKind::Task => ['start_date' => $value('start_date'), 'duration_days' => (int) $value('duration_days'), 'is_contractual' => false],
+            TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false, 'trade_id' => null],
+            TaskKind::Milestone => ['start_date' => $value('start_date'), 'duration_days' => 0, 'is_contractual' => (bool) $value('is_contractual'), 'trade_id' => $trade],
+            TaskKind::Task => ['start_date' => $value('start_date'), 'duration_days' => (int) $value('duration_days'), 'is_contractual' => false, 'trade_id' => $trade],
         };
     }
 
@@ -161,7 +170,7 @@ class TaskController extends Controller
         return $parentId;
     }
 
-    /** @return \Illuminate\Database\Eloquent\Collection<int, Task> */
+    /** @return Collection<int, Task> */
     private function siblings(Schedule $schedule, ?string $parentId)
     {
         return $schedule->tasks()->where('parent_id', $parentId)->orderBy('position')->orderBy('id')->get();

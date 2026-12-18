@@ -1,0 +1,68 @@
+{
+  "description": "Public holidays of a region close the calendar without being listed: Ascension Day (Thursday 2027-05-06) and Whit Monday (2027-05-17) in Berlin.",
+  "input": {
+    "projectStart": "2027-05-05",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": [],
+      "holidayRegion": "DE-BE"
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 5,
+        "startNoEarlierThan": null
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "B",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-05-18",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-05-05",
+        "earlyFinish": "2027-05-10",
+        "lateStart": "2027-05-05",
+        "lateFinish": "2027-05-10",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-05-11",
+        "earlyFinish": "2027-05-18",
+        "lateStart": "2027-05-11",
+        "lateFinish": "2027-05-18",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true
+      }
+    ]
+  }
+}
