@@ -6,12 +6,30 @@ use App\Mail\InvitationMail;
 use App\Models\Invitation;
 use App\Models\Organization;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class OpsMigrateTest extends TestCase
 {
+    /**
+     * These tests need a database without tables. In-memory SQLite starts that way; a real server
+     * (MariaDB in CI) keeps tables between tests, so they are dropped here and the other test
+     * classes are told to migrate again afterwards.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Schema::dropAllTables();
+    }
+
+    protected function tearDown(): void
+    {
+        RefreshDatabaseState::$migrated = false;
+        parent::tearDown();
+    }
+
     public function test_endpoint_does_not_exist_without_a_configured_token(): void
     {
         config(['takto.ops_token' => null]);
