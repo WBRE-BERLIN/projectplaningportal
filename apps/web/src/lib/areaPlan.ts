@@ -20,15 +20,27 @@ export interface AreaRow {
   items: AreaItem[];
   /** Lines needed so that no two entries overlap; at least 1. */
   lanes: number;
+  /** Whether further areas lie below this one. */
+  hasAreas: boolean;
+  /** Closed: the areas below are hidden and only the milestones of this one stay. */
+  collapsed: boolean;
+  /** First and last day of everything in the area, as day numbers; null without dates. */
+  span: { start: number; finish: number } | null;
 }
 
 /**
  * Lays a schedule out by location: every group becomes one row, and the tasks and milestones
  * directly in it sit side by side on the time axis. Entries that overlap in time go on further
  * lines of the same row. With `visible` (a filter), only these entries are placed and rows
- * without a match are left out.
+ * without a match are left out. A closed area (`collapsed`) hides the areas below it and keeps
+ * only its own milestones; a filter opens everything.
  */
-export function buildAreas(tasks: Task[], computed: Record<string, ComputedTask | undefined>, visible: ReadonlySet<string> | null = null): AreaRow[] {
+export function buildAreas(
+  tasks: Task[],
+  computed: Record<string, ComputedTask | undefined>,
+  visible: ReadonlySet<string> | null = null,
+  collapsed: ReadonlySet<string> = new Set(),
+): AreaRow[] {
   const ids = new Set(tasks.map((task) => task.id));
   const direct = new Map<string | null, Task[]>();
   for (const task of tasks) {
@@ -58,14 +70,56 @@ export function buildAreas(tasks: Task[], computed: Record<string, ComputedTask 
     return { items, lanes: Math.max(1, lastOnLane.length) };
   };
 
+  const closed = visible === null ? collapsed : new Set<string>();
+  const parents = new Set(tasks.filter((task) => task.kind === 'group' && task.parent_id !== null).map((task) => task.parent_id));
   const rows: AreaRow[] = [];
   const loose = direct.get(null) ?? [];
-  if (loose.length > 0) rows.push({ id: null, group: null, depth: 0, number: '', ...place(loose) });
-  for (const row of buildRows(tasks)) {
+  if (loose.length > 0) rows.push({ id: null, group: null, depth: 0, number: '', hasAreas: false, collapsed: false, span: null, ...place(loose) });
+  for (const row of buildRows(tasks, closed)) {
     if (row.task.kind !== 'group') continue;
-    const placed = place(direct.get(row.task.id) ?? []);
+    const isClosed = closed.has(row.task.id);
+    const own = direct.get(row.task.id) ?? [];
+    const placed = place(isClosed ? own.filter((task) => task.kind === 'milestone') : own);
     if (visible !== null && placed.items.length === 0) continue;
-    rows.push({ id: row.task.id, group: row.task, depth: row.depth, number: row.number, ...placed });
+    const dates = computed[row.task.id];
+    const start = dates?.early_start ? parseDay(dates.early_start) : null;
+    const finish = dates?.early_finish ? parseDay(dates.early_finish) : null;
+    rows.push({
+      id: row.task.id,
+      group: row.task,
+      depth: row.depth,
+      number: row.number,
+      hasAreas: parents.has(row.task.id),
+      collapsed: isClosed,
+      span: start === null || finish === null ? null : { start, finish: Math.max(start, finish) },
+      ...placed,
+    });
   }
   return rows;
+}
+
+export type CardStatus = 'done' | 'late' | 'running' | 'open';
+
+/**
+ * How an entry stands on `today` (a day number): finished, behind its dates (should have ended,
+ * or should have begun and has not), in work, or still ahead.
+ */
+export function cardStatus(progress: number, start: number, finish: number, today: number): CardStatus {
+  if (progress >= 100) return 'done';
+  if (finish < today || (progress === 0 && start < today)) return 'late';
+  return progress > 0 || start <= today ? 'running' : 'open';
+}
+
+/**
+ * How many entries are in work in each calendar week. `firstDay` is the Monday the count begins
+ * on; an entry counts in every week it touches.
+ */
+export function weeklyLoad(items: { start: number; finish: number }[], firstDay: number, weeks: number): { counts: number[]; peak: number } {
+  const counts = new Array<number>(Math.max(0, weeks)).fill(0);
+  for (const item of items) {
+    const from = Math.max(0, Math.floor((item.start - firstDay) / 7));
+    const to = Math.min(counts.length - 1, Math.floor((item.finish - firstDay) / 7));
+    for (let week = from; week <= to; week++) counts[week]++;
+  }
+  return { counts, peak: counts.reduce((max, count) => Math.max(max, count), 0) };
 }

@@ -218,7 +218,7 @@ export function ProjectPage({ session }: { session: Session }) {
       ) : view === 'table' ? (
         <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
       ) : (
-        <AreaPlan key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} userId={session.user.id} />
+        <AreaPlan key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} userId={session.user.id} baselineId={baselineId} />
       )}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
       {sharing && <ShareDialog project={p} onClose={() => setSharing(false)} />}

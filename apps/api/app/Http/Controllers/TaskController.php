@@ -46,6 +46,7 @@ class TaskController extends Controller
                     'start_date' => null,
                     'duration_days' => 1,
                     'is_contractual' => false,
+                    'is_waiting' => false,
                     'trade_id' => null,
                 ], $schedule->organization_id),
             ]);
@@ -64,7 +65,7 @@ class TaskController extends Controller
 
         [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
             $task->fill(array_intersect_key($data, ['name' => true]));
-            $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual', 'trade_id']), $task->organization_id));
+            $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id']), $task->organization_id));
             $changed = $task->getDirty();
             $task->save();
 
@@ -180,13 +181,15 @@ class TaskController extends Controller
             'start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'duration_days' => ['sometimes', 'integer', 'min:1', 'max:5000'],
             'is_contractual' => ['sometimes', 'boolean'],
+            'is_waiting' => ['sometimes', 'boolean'],
             'trade_id' => ['sometimes', 'nullable', 'uuid'],
         ];
     }
 
     /**
      * What a task of this kind stores: groups carry no dates and no trade of their own, milestones
-     * have no duration, and only milestones can be contractual.
+     * have no duration, and only milestones can be contractual. Only a task can be a waiting time,
+     * and a waiting time belongs to no trade.
      *
      * @param  array<string, mixed>  $input
      * @param  array<string, mixed>  $current
@@ -201,10 +204,12 @@ class TaskController extends Controller
             abort_unless($known, 422, 'invalid_trade');
         }
 
+        $waiting = $kind === TaskKind::Task && (bool) $value('is_waiting');
+
         return match ($kind) {
-            TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false, 'trade_id' => null],
-            TaskKind::Milestone => ['start_date' => $value('start_date'), 'duration_days' => 0, 'is_contractual' => (bool) $value('is_contractual'), 'trade_id' => $trade],
-            TaskKind::Task => ['start_date' => $value('start_date'), 'duration_days' => (int) $value('duration_days'), 'is_contractual' => false, 'trade_id' => $trade],
+            TaskKind::Group => ['start_date' => null, 'duration_days' => null, 'is_contractual' => false, 'is_waiting' => false, 'trade_id' => null],
+            TaskKind::Milestone => ['start_date' => $value('start_date'), 'duration_days' => 0, 'is_contractual' => (bool) $value('is_contractual'), 'is_waiting' => false, 'trade_id' => $trade],
+            TaskKind::Task => ['start_date' => $value('start_date'), 'duration_days' => (int) $value('duration_days'), 'is_contractual' => false, 'is_waiting' => $waiting, 'trade_id' => $waiting ? null : $trade],
         };
     }
 

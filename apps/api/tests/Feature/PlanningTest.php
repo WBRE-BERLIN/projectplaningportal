@@ -145,6 +145,25 @@ class PlanningTest extends TestCase
         $this->patchJson("/api/tasks/$milestone", ['start_date' => null])->assertOk()->assertJsonPath('task.start_date', null)->assertJsonPath('task.is_contractual', true);
     }
 
+    public function test_a_waiting_time_is_a_task_without_a_trade(): void
+    {
+        ['schedule' => $schedule] = $this->project();
+        $trade = $this->postJson('/api/trades', ['name' => 'Estrich', 'color' => 2])->assertCreated()->json('trade.id');
+        $task = $this->task($schedule, ['kind' => 'task', 'name' => 'Trockenzeit', 'duration_days' => 10, 'trade_id' => $trade]);
+
+        $this->patchJson("/api/tasks/$task", ['is_waiting' => true])->assertOk()
+            ->assertJsonPath('task.is_waiting', true)->assertJsonPath('task.trade_id', null)->assertJsonPath('task.duration_days', 10);
+        // While it waits it takes no trade.
+        $this->patchJson("/api/tasks/$task", ['trade_id' => $trade])->assertOk()->assertJsonPath('task.trade_id', null);
+        $this->patchJson("/api/tasks/$task", ['is_waiting' => false, 'trade_id' => $trade])->assertOk()
+            ->assertJsonPath('task.is_waiting', false)->assertJsonPath('task.trade_id', $trade);
+
+        // Milestones and groups cannot wait.
+        $milestone = $this->task($schedule, ['kind' => 'milestone', 'name' => 'Abnahme', 'is_waiting' => true]);
+        $this->getJson("/api/schedules/$schedule")->assertOk()
+            ->assertJsonPath('tasks.1.id', $milestone)->assertJsonPath('tasks.1.is_waiting', false);
+    }
+
     public function test_tasks_can_only_be_placed_below_groups_of_the_same_schedule(): void
     {
         $ids = $this->project();

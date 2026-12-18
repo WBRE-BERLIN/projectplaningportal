@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { History } from './undo';
+
+function step(log: string[], name: string, fail = false) {
+  return {
+    undo: async () => {
+      if (fail) throw new Error('refused');
+      log.push(`undo ${name}`);
+    },
+    redo: async () => {
+      log.push(`redo ${name}`);
+    },
+  };
+}
+
+describe('History', () => {
+  it('takes changes back newest first and makes them again', async () => {
+    const log: string[] = [];
+    const history = new History();
+    history.record(step(log, 'a'));
+    history.record(step(log, 'b'));
+    expect(history.snapshot()).toEqual({ canUndo: true, canRedo: false });
+    await history.undo();
+    await history.undo();
+    expect(history.snapshot()).toEqual({ canUndo: false, canRedo: true });
+    await history.redo();
+    expect(log).toEqual(['undo b', 'undo a', 'redo a']);
+    expect(history.snapshot()).toEqual({ canUndo: true, canRedo: true });
+  });
+
+  it('forgets what could be made again after a new change', async () => {
+    const log: string[] = [];
+    const history = new History();
+    history.record(step(log, 'a'));
+    await history.undo();
+    history.record(step(log, 'b'));
+    expect(history.snapshot()).toEqual({ canUndo: true, canRedo: false });
+    await history.redo();
+    expect(log).toEqual(['undo a']);
+  });
+
+  it('drops a step the server refuses', async () => {
+    const history = new History();
+    history.record(step([], 'a', true));
+    await expect(history.undo()).rejects.toThrow('refused');
+    expect(history.snapshot()).toEqual({ canUndo: false, canRedo: false });
+  });
+
+  it('tells listeners', () => {
+    const history = new History();
+    let calls = 0;
+    const stop = history.subscribe(() => calls++);
+    history.record(step([], 'a'));
+    stop();
+    history.record(step([], 'b'));
+    expect(calls).toBe(1);
+  });
+});

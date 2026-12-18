@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'trade_id', 'progress_percent'])]
+#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'progress_percent'])]
 class Task extends Model
 {
     use HasUuids, SoftDeletes;
@@ -25,6 +25,7 @@ class Task extends Model
             'start_date' => $this->start_date,
             'duration_days' => $this->duration_days,
             'is_contractual' => $this->is_contractual,
+            'is_waiting' => (bool) $this->is_waiting,
             'trade_id' => $this->trade_id,
             'progress_percent' => $this->progress_percent,
         ];
@@ -33,6 +34,6 @@ class Task extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['kind' => TaskKind::class, 'position' => 'integer', 'duration_days' => 'integer', 'is_contractual' => 'boolean', 'progress_percent' => 'integer'];
+        return ['kind' => TaskKind::class, 'position' => 'integer', 'duration_days' => 'integer', 'is_contractual' => 'boolean', 'is_waiting' => 'boolean', 'progress_percent' => 'integer'];
     }
 }

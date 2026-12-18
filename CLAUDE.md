@@ -127,6 +127,8 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - Änderungen an Plänen werden als Ereignisse protokolliert (`ScheduleEvent`), damit Audit-Log, Zeitreise und Soll-Ist möglich sind.
 - Löschen ist soft (`deletedAt`), außer bei DSGVO-Löschanfragen.
 - Jede Tabelle mit Mandantendaten hat `organizationId`; Zugriff wird zentral geprüft, nie nur im Frontend.
+- Eine Wartezeit (`tasks.is_waiting`, z. B. Trockenzeit) ist ein Vorgang ohne Gewerk: Die Engine rechnet sie wie jeden Vorgang, die Auslastung zählt sie nicht.
+- Rückgängig/Wiederholen läuft im Browser (`apps/web/src/lib/undo.ts`): Es nimmt nur die eigenen Änderungen an Vorgängen und Verknüpfungen zurück und schickt dafür die Gegenänderung an den Server; Anlegen und Löschen gehören nicht dazu.
 - Ein Basisplan (`baselines`) friert die berechneten Termine eines Terminplans ein und wird nie nachträglich geändert.
 - Interne Mitglieder sehen alle Projekte der Organisation. Externe sehen nur Projekte mit einer Freigabe (`project_access`); alles andere ist für sie „nicht gefunden“. Was sie dort dürfen, bestimmt ihre Rolle; planen (Projekte, Kalender, Gewerke, Basispläne, Freigaben) dürfen Externe nie. Die Prüfung liegt im Trait `ScopesToOrganization`.
 - Statusmeldungen (`status_reports`) schreibt, wer Fortschritt melden darf; lesen darf, wer den Terminplan sieht. Fotos liegen auf dem privaten Speicher (`storage/app/private/reports/…`) und werden nur über eine geprüfte Route ausgeliefert, nie über eine öffentliche Adresse.
@@ -194,7 +196,7 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 
 - Vor neuen Features prüfen, zu welcher Phase sie gehören, und die Phase im PR nennen.
 - Fachlogik (Terminberechnung, Puffer, Kalender) immer in der Engine (`packages/scheduling` und `apps/api/app/Scheduling`), nie in UI-Komponenten oder Controllern.
-- Der Plan hat drei Ansichten: „Bereiche“ (Standard; je Sammelvorgang eine Zeile, die Vorgänge darin nebeneinander auf der Zeitachse, Aufteilung in `apps/web/src/lib/areaPlan.ts`), „Gantt“ und „Tabelle“. Gemeinsame Teile (Zeitachse, Ziehen, Dialog eines Eintrags) stehen in `apps/web/src/pages/PlanShared.tsx`. Taktplanung im engeren Sinn bleibt Phase 5.
+- Der Plan hat drei Ansichten: „Bereiche“ (Standard; je Sammelvorgang eine Zeile, die Vorgänge darin nebeneinander auf der Zeitachse, Aufteilung in `apps/web/src/lib/areaPlan.ts`), „Gantt“ und „Tabelle“. In „Bereiche“ lassen sich Bereiche zuklappen, Pfeile zeigen die Abhängigkeiten über Zeilen hinweg, die Färbung wechselt zwischen Gewerk, Status und Soll-Ist, und unter dem Plan steht auf Wunsch die Auslastung je Kalenderwoche. Gemeinsame Teile (Zeitachse, Ziehen, Dialog eines Eintrags) stehen in `apps/web/src/pages/PlanShared.tsx`. Taktplanung im engeren Sinn bleibt Phase 5.
 - Oberflächen aus dem Takto UI Kit bauen (`packages/ui`, Regeln in `packages/ui/GUIDELINES.md`); keine festen Farbwerte in Komponenten.
 - Bei Unklarheit über Fachbegriffe das Glossar oben verwenden oder nachfragen, nicht raten.
 - Nach Änderungen Tests ausführen und Ergebnis nennen.

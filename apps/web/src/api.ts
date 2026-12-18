@@ -132,6 +132,8 @@ export interface Task {
   /** Working days; 0 for milestones, null for groups. */
   duration_days: number | null;
   is_contractual: boolean;
+  /** A waiting time (drying, curing): takes time, but no trade works on it. */
+  is_waiting: boolean;
   /** Groups have none. */
   trade_id: string | null;
   /** 0–100 as reported. Groups: see `ScheduleData.progress`. */

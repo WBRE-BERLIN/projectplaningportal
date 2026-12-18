@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ComputedTask, Task } from '../api';
-import { buildAreas } from './areaPlan';
+import { parseDay } from '@takto/scheduling';
+import { buildAreas, cardStatus, weeklyLoad } from './areaPlan';
 
 function task(id: string, kind: Task['kind'], parent_id: string | null, position: number): Task {
-  return { id, kind, parent_id, position, name: id, start_date: null, duration_days: kind === 'task' ? 1 : kind === 'group' ? null : 0, is_contractual: false, trade_id: null, progress_percent: 0 };
+  return { id, kind, parent_id, position, name: id, start_date: null, duration_days: kind === 'task' ? 1 : kind === 'group' ? null : 0, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0 };
 }
 function dates(early_start: string, early_finish: string): ComputedTask {
   return { early_start, early_finish, late_start: early_start, late_finish: early_finish, total_float_days: 0, free_float_days: 0, critical: false, deadline_overrun_days: null };
@@ -58,5 +59,50 @@ describe('area plan', () => {
 
   it('has no row for loose entries when everything is in a group', () => {
     expect(buildAreas(tasks.slice(0, 2), computed)[0].id).toBe('eg');
+  });
+});
+
+describe('closed areas and spans', () => {
+  const withGroups = { ...computed, og: dates('2027-03-15', '2027-03-17'), wohnung: dates('2027-03-15', '2027-03-17'), eg: dates('2027-03-01', '2027-03-12') };
+
+  it('knows which areas hold further areas and what they span', () => {
+    const rows = buildAreas(tasks, withGroups);
+    const og = rows.find((row) => row.id === 'og');
+    expect(og?.hasAreas).toBe(true);
+    expect(og?.span).toEqual({ start: parseDay('2027-03-15'), finish: parseDay('2027-03-17') });
+    expect(rows.find((row) => row.id === 'eg')?.hasAreas).toBe(false);
+  });
+
+  it('hides what lies below a closed area and keeps its milestones', () => {
+    const more = [...tasks, task('richtfest', 'milestone', 'eg', 3)];
+    const rows = buildAreas(more, { ...withGroups, richtfest: dates('2027-03-12', '2027-03-12') }, null, new Set(['eg', 'og']));
+    expect(rows.map((row) => row.id)).toEqual([null, 'eg', 'og']);
+    expect(rows[1].collapsed).toBe(true);
+    expect(rows[1].items.map((item) => item.task.id)).toEqual(['richtfest']);
+  });
+
+  it('opens everything while a filter is set', () => {
+    const rows = buildAreas(tasks, withGroups, new Set(['og', 'wohnung', 'maler']), new Set(['og']));
+    expect(rows.map((row) => row.id)).toEqual(['wohnung']);
+  });
+});
+
+describe('cardStatus', () => {
+  it('tells finished, late, running and open apart', () => {
+    expect(cardStatus(100, 10, 12, 20)).toBe('done');
+    expect(cardStatus(50, 10, 12, 20)).toBe('late');
+    expect(cardStatus(0, 10, 30, 20)).toBe('late');
+    expect(cardStatus(0, 20, 30, 20)).toBe('running');
+    expect(cardStatus(25, 10, 30, 20)).toBe('running');
+    expect(cardStatus(0, 21, 30, 20)).toBe('open');
+  });
+});
+
+describe('weeklyLoad', () => {
+  it('counts an entry in every week it touches', () => {
+    // Weeks from day 0: 0–6, 7–13, 14–20.
+    const load = weeklyLoad([{ start: 0, finish: 8 }, { start: 7, finish: 7 }, { start: 13, finish: 14 }, { start: -5, finish: -1 }, { start: 40, finish: 50 }], 0, 3);
+    expect(load.counts).toEqual([1, 3, 1]);
+    expect(load.peak).toBe(3);
   });
 });
