@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOverdue, notificationLink, notificationText, today } from './site';
+import { changeNotice, isOverdue, notificationLink, notificationText, siteGroups, today } from './site';
 
 describe('isOverdue', () => {
   it('counts the due day itself as in time', () => {
@@ -43,5 +43,30 @@ describe('notificationLink', () => {
     expect(notificationLink({ type: 'ticket.assigned', project_id: 'p1' })).toBe('/projekte/p1?ansicht=tickets');
     expect(notificationLink({ type: 'report.created', project_id: 'p1' })).toBe('/projekte/p1');
     expect(notificationLink({ type: 'report.created', project_id: null })).toBeNull();
+  });
+});
+
+describe('changeNotice', () => {
+  it('names who changed the plan, each person once', () => {
+    expect(changeNotice([null])).toBe('Der Plan wurde geändert und neu geladen.');
+    expect(changeNotice(['Dana Dach', 'Dana Dach'])).toBe('Dana Dach hat den Plan geändert. Er wurde neu geladen.');
+    expect(changeNotice(['Dana Dach', null, 'Eva Elektro'])).toBe('Dana Dach und Eva Elektro haben den Plan geändert. Er wurde neu geladen.');
+  });
+});
+
+describe('siteGroups', () => {
+  it('puts running tasks first, then upcoming and finished ones, each by start', () => {
+    const tasks = [
+      { id: 'late', progress_percent: 0 },
+      { id: 'done', progress_percent: 100 },
+      { id: 'begun', progress_percent: 30 },
+      { id: 'due', progress_percent: 0 },
+      { id: 'undated', progress_percent: 0 },
+    ];
+    const dates = (early_start: string) => ({ early_start, early_finish: early_start });
+    const groups = siteGroups(tasks, { late: dates('2027-04-01'), done: dates('2027-03-01'), begun: dates('2027-03-20'), due: dates('2027-03-10') }, '2027-03-10');
+    expect(groups.running.map((task) => task.id)).toEqual(['due', 'begun']);
+    expect(groups.next.map((task) => task.id)).toEqual(['late', 'undated']);
+    expect(groups.done.map((task) => task.id)).toEqual(['done']);
   });
 });

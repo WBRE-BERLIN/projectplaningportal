@@ -43,3 +43,28 @@ export function formatDateTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Says who changed the plan, from the names behind the changes (null: unknown). */
+export function changeNotice(names: (string | null)[]): string {
+  const known = [...new Set(names.filter((name): name is string => name !== null && name !== ''))];
+  if (known.length === 0) return t.live.changed;
+  if (known.length === 1) return t.live.changedBy(known[0]);
+  return t.live.changedByMany(known.slice(0, -1).join(', '), known[known.length - 1]);
+}
+
+/**
+ * Sorts tasks for the site list: what runs today (started, not finished), what comes next, what
+ * is finished; each by start date. `today`: `YYYY-MM-DD`.
+ */
+export function siteGroups<T extends { id: string; progress_percent: number }>(tasks: T[], computed: Record<string, { early_start: string | null; early_finish: string | null } | undefined>, today: string): { running: T[]; next: T[]; done: T[] } {
+  const start = (task: T) => computed[task.id]?.early_start ?? '9999-12-31';
+  const sorted = [...tasks].sort((a, b) => start(a).localeCompare(start(b)) || a.id.localeCompare(b.id));
+  const groups = { running: [] as T[], next: [] as T[], done: [] as T[] };
+  for (const task of sorted) {
+    if (task.progress_percent >= 100) groups.done.push(task);
+    // Begun, or due to have begun.
+    else if (task.progress_percent > 0 || start(task) <= today) groups.running.push(task);
+    else groups.next.push(task);
+  }
+  return groups;
+}

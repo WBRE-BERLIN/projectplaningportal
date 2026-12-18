@@ -64,4 +64,5 @@ Filter nach Gewerk, Bezeichnung und kritischem Pfad, „Passwort vergessen“. D
 Aus Phase 2: Basispläne mit Soll-Ist-Vergleich, Fortschritt je Vorgang, Freigabe von Projekten für Externe,
 Statusmeldungen mit Fotos und Störungsgrund, Tickets für Gewerke, Benachrichtigungen in der App und per E-Mail.
 Der Plan hat drei Ansichten: Bereiche (Standard, eine Zeile je Bauabschnitt oder Geschoss), Gantt und Tabelle.
-Noch nicht vorhanden: Live-Zusammenarbeit, Push-Benachrichtigungen, Offline-Modus. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).
+Mehrere arbeiten gleichzeitig im selben Plan (Abfrage alle paar Sekunden, Anzeige wer da ist), auf dem Handy gibt es die Ansicht „Baustelle“, und Takto lässt sich als App installieren. Projekte lassen sich duplizieren.
+Noch nicht vorhanden: Push-Benachrichtigungen, Offline-Modus. Das Deployment auf all-inkl läuft: [`docs/deployment.md`](docs/deployment.md).

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToOrganization;
+use App\Models\Dependency;
 use App\Models\Project;
 use App\Models\ProjectAccess;
+use App\Models\Task;
 use App\Scheduling\Holidays;
 use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
@@ -68,6 +70,71 @@ class ProjectController extends Controller
         });
 
         return response()->json($this->present($project->load('schedules')));
+    }
+
+    /**
+     * A new project with the same calendar, schedules, tasks and links. What happened in the
+     * original stays there: progress, baselines, reports, tickets and shares are not copied.
+     */
+    public function duplicate(Request $request, string $id): JsonResponse
+    {
+        $membership = $this->requirePlanner($request);
+        $source = $this->findProject($membership, $id);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'start_date' => ['sometimes', 'date_format:Y-m-d'],
+        ]);
+
+        $copy = DB::transaction(function () use ($source, $data) {
+            $copy = Project::create([
+                ...$source->only(['organization_id', 'number', 'holiday_region', 'working_weekdays']),
+                'name' => $data['name'],
+                'start_date' => $data['start_date'] ?? $source->start_date,
+            ]);
+            foreach ($source->closures()->get() as $closure) {
+                $copy->closures()->create($closure->only(['organization_id', 'name', 'start_date', 'end_date']));
+            }
+            foreach ($source->schedules()->orderBy('created_at')->orderBy('id')->get() as $schedule) {
+                $new = $copy->schedules()->create($schedule->only(['organization_id', 'name']));
+                $ids = [];
+                // Parents first, so every copy can point at the copy of its group.
+                $pending = $schedule->tasks()->orderBy('position')->orderBy('id')->get()->all();
+                while ($pending !== []) {
+                    $later = [];
+                    foreach ($pending as $task) {
+                        if ($task->parent_id !== null && ! isset($ids[$task->parent_id])) {
+                            $later[] = $task;
+
+                            continue;
+                        }
+                        $ids[$task->id] = Task::create([
+                            ...$task->only(['organization_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'trade_id']),
+                            'schedule_id' => $new->id,
+                            'parent_id' => $task->parent_id === null ? null : $ids[$task->parent_id],
+                        ])->id;
+                    }
+                    // Nothing placed in a whole pass: entries whose group is gone. Leave them out.
+                    if (count($later) === count($pending)) {
+                        break;
+                    }
+                    $pending = $later;
+                }
+                foreach ($schedule->dependencies()->get() as $dependency) {
+                    if (isset($ids[$dependency->predecessor_id], $ids[$dependency->successor_id])) {
+                        Dependency::create([
+                            ...$dependency->only(['organization_id', 'type', 'lag_days']),
+                            'schedule_id' => $new->id,
+                            'predecessor_id' => $ids[$dependency->predecessor_id],
+                            'successor_id' => $ids[$dependency->successor_id],
+                        ]);
+                    }
+                }
+            }
+
+            return $copy;
+        });
+
+        return response()->json($this->present($copy->load('schedules')), 201);
     }
 
     public function destroy(Request $request, string $id): JsonResponse

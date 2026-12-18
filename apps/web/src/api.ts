@@ -16,6 +16,12 @@ function xsrfToken(): string {
   return match ? decodeURIComponent(match[1]) : '';
 }
 
+/** The version of the schedule on screen. Sent with changes to tasks so the server can refuse one made on an outdated state. */
+let baseVersion: number | null = null;
+export function setBaseVersion(version: number | null): void {
+  baseVersion = version;
+}
+
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const response = await fetch('/api' + path, {
     method,
@@ -24,6 +30,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
       Accept: 'application/json',
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(method !== 'GET' ? { 'X-XSRF-TOKEN': xsrfToken() } : {}),
+      ...(method === 'PATCH' && path.startsWith('/tasks/') && baseVersion !== null ? { 'X-Takto-Base-Version': String(baseVersion) } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });

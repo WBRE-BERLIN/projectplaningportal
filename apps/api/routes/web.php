@@ -5,6 +5,7 @@ use App\Http\Controllers\BaselineController;
 use App\Http\Controllers\ClosureController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\LiveController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
 use App\Http\Controllers\NotificationController;
@@ -48,6 +49,8 @@ Route::prefix('api')->group(function () {
             Route::delete('/projects/{id}', [ProjectController::class, 'destroy']);
             Route::post('/projects/{projectId}/schedules', [ScheduleController::class, 'store']);
             Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
+            Route::get('/schedules/{scheduleId}/live', [LiveController::class, 'show']);
+            Route::post('/projects/{id}/duplicate', [ProjectController::class, 'duplicate']);
             Route::get('/schedules/{id}/export.xlsx', [ScheduleController::class, 'exportXlsx']);
             Route::get('/schedules/{id}/export.pdf', [ScheduleController::class, 'exportPdf']);
             Route::patch('/schedules/{id}', [ScheduleController::class, 'update']);
@@ -91,6 +94,15 @@ Route::prefix('api')->group(function () {
             Route::delete('/invitations/{id}', [InvitationController::class, 'destroy']);
         });
     });
+});
+
+// The service worker is part of the built frontend but must be served from the root: its
+// address limits what it may control.
+Route::get('/sw.js', function () {
+    $file = dirname(config('takto.spa_index')).'/sw.js';
+    abort_unless(is_file($file), 404);
+
+    return response()->file($file, ['Content-Type' => 'text/javascript; charset=UTF-8', 'Cache-Control' => 'no-cache']);
 });
 
 // Every other path is handled by the single-page app (apps/web).

@@ -8,10 +8,12 @@ import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
 import { AreaPlan } from './AreaPlan';
 import { CalendarDialog } from './CalendarDialog';
 import { Gantt } from './Gantt';
+import { LiveBar } from './Live';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
 import { ExportButtons, FilterBar } from './ScheduleTools';
 import { ShareDialog } from './ShareDialog';
+import { SiteList } from './SiteList';
 import { TicketsView } from './Tickets';
 
 export function ProjectPage({ session }: { session: Session }) {
@@ -24,10 +26,12 @@ export function ProjectPage({ session }: { session: Session }) {
   // The view is part of the address, so a link or a reload opens the same one.
   const [search, setSearch] = useSearchParams();
   // The plan by area is the default; Gantt, table and tickets are named in the address.
-  const VIEWS = { gantt: 'gantt', tabelle: 'table', tickets: 'tickets' } as const;
+  // On a phone, and for members who only report, the list for the site comes first.
+  const VIEWS = { bereiche: 'areas', gantt: 'gantt', tabelle: 'table', tickets: 'tickets', baustelle: 'site' } as const;
   const viewParam = search.get('ansicht') ?? '';
-  const view = viewParam in VIEWS ? VIEWS[viewParam as keyof typeof VIEWS] : 'areas';
-  const viewQuery = view === 'areas' ? '' : `?ansicht=${viewParam}`;
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+  const view = viewParam in VIEWS ? VIEWS[viewParam as keyof typeof VIEWS] : narrow || (rights.isExternal && !rights.canEdit) ? 'site' : 'areas';
+  const viewQuery = viewParam in VIEWS ? `?ansicht=${viewParam}` : '';
   const [error, setError] = useState<string | null>(null);
   // Kept here so the filter stays when switching between table and Gantt.
   const [filter, setFilter] = useState<TaskFilter>(NO_FILTER);
@@ -94,6 +98,16 @@ export function ProjectPage({ session }: { session: Session }) {
     });
   }
 
+  function duplicateProject() {
+    const name = window.prompt(t.projects.duplicatePrompt, t.projects.duplicateName(p.name))?.trim();
+    if (!name) return;
+    action.mutate(async () => {
+      const copy = await api<Project>('POST', `/projects/${p.id}/duplicate`, { name });
+      await client.invalidateQueries({ queryKey: ['projects'] });
+      navigate(`/projekte/${copy.id}`);
+    });
+  }
+
   function deleteProject() {
     if (!window.confirm(t.projects.confirmDelete(p.name))) return;
     action.mutate(async () => {
@@ -130,6 +144,10 @@ export function ProjectPage({ session }: { session: Session }) {
               <button className="tk-btn" onClick={() => setEditing(true)}>
                 <Icon name="edit" />
                 {t.projects.edit}
+              </button>
+              <button className="tk-btn" title={t.projects.duplicateHint} onClick={duplicateProject}>
+                <Icon name="copy" />
+                {t.projects.duplicate}
               </button>
               <button className="tk-btn tk-btn--danger" onClick={deleteProject}>
                 <Icon name="trash" />
@@ -170,7 +188,7 @@ export function ProjectPage({ session }: { session: Session }) {
       <div className="tk-row tk-row--between">
         <div className="tk-row">
           <div className="tk-seg" role="group" aria-label={t.schedule.view}>
-            <button aria-pressed={view === 'areas'} onClick={() => setSearch({}, { replace: true })}>
+            <button aria-pressed={view === 'areas'} onClick={() => setSearch({ ansicht: 'bereiche' }, { replace: true })}>
               {t.schedule.viewAreas}
             </button>
             <button aria-pressed={view === 'gantt'} onClick={() => setSearch({ ansicht: 'gantt' }, { replace: true })}>
@@ -182,13 +200,19 @@ export function ProjectPage({ session }: { session: Session }) {
             <button aria-pressed={view === 'tickets'} onClick={() => setSearch({ ansicht: 'tickets' }, { replace: true })}>
               {t.schedule.viewTickets}
             </button>
+            <button aria-pressed={view === 'site'} onClick={() => setSearch({ ansicht: 'baustelle' }, { replace: true })}>
+              {t.schedule.viewSite}
+            </button>
           </div>
-          {view !== 'tickets' && <FilterBar filter={filter} onChange={setFilter} />}
+          {view !== 'tickets' && view !== 'site' && <FilterBar filter={filter} onChange={setFilter} />}
+          <LiveBar key={current.id} scheduleId={current.id} />
         </div>
-        {view !== 'tickets' && <ExportButtons scheduleId={current.id} />}
+        {view !== 'tickets' && view !== 'site' && <ExportButtons scheduleId={current.id} />}
       </div>
       {view === 'tickets' ? (
         <TicketsView project={p} session={session} />
+      ) : view === 'site' ? (
+        <SiteList key={current.id} scheduleId={current.id} userId={session.user.id} />
       ) : view === 'gantt' ? (
         <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
       ) : view === 'table' ? (

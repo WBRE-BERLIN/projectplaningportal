@@ -7,14 +7,17 @@ import { formatDate, t } from '../i18n/de';
 import { linkPath, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { Backdrop, createTask, DAY_WIDTH, HEAD, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { BaselineBar, DeadlineBanner, mayReport } from './ScheduleTools';
 
 /** Matches --row-h, set on the container so rows and bars always agree. */
 const ROW = 40;
-const SIDE = 480;
-const COLUMNS = 'minmax(0, 1fr) 56px 78px 78px 32px';
+const SIDE_WIDE = 480;
+const COLUMNS_WIDE = 'minmax(0, 1fr) 56px 78px 78px 32px';
+/** On a phone the list shows the name only; the rest is in the entry's dialog. */
+const SIDE_NARROW = 150;
+const COLUMNS_NARROW = 'minmax(0, 1fr) 28px';
 const MILESTONE = 9;
 /** Rough width of one letter of a bar's label, to decide whether the name fits inside. */
 const LETTER = 6.4;
@@ -32,6 +35,9 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'task' | 'links' | 'reports'>('task');
+  const narrow = isNarrow();
+  const SIDE = narrow ? SIDE_NARROW : SIDE_WIDE;
+  const COLUMNS = narrow ? COLUMNS_NARROW : COLUMNS_WIDE;
   const scroller = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
 
@@ -228,13 +234,17 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       <div ref={scroller} className={'tk-plan' + (scroll.panning ? ' tk-plan--pan' : '')} style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }} data-testid="gantt-chart">
         <div className="tk-plan__inner">
           <div className="tk-plan__side" style={{ width: SIDE }}>
-            <div className="tk-plan__head" style={{ height: HEAD, gridTemplateColumns: COLUMNS }}>
+            <div className="tk-plan__head" style={{ height: HEAD, gridTemplateColumns: COLUMNS, overflow: 'hidden' }}>
               <span className="tk-overline">{t.schedule.colName}</span>
-              <span className="tk-overline" title={t.schedule.workdaysLong}>
-                {t.schedule.colDuration}
-              </span>
-              <span className="tk-overline">{t.schedule.colStart}</span>
-              <span className="tk-overline">{t.schedule.colFinish}</span>
+              {!narrow && (
+                <>
+                  <span className="tk-overline" title={t.schedule.workdaysLong}>
+                    {t.schedule.colDuration}
+                  </span>
+                  <span className="tk-overline">{t.schedule.colStart}</span>
+                  <span className="tk-overline">{t.schedule.colFinish}</span>
+                </>
+              )}
               <span />
             </div>
             {rows.map((row) => {
@@ -243,7 +253,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
               const isGroup = task.kind === 'group';
               const dates = computed.tasks[task.id];
               return (
-                <div key={task.id} className={'tk-plan__row' + (isGroup ? ' tk-plan__row--group' : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                <div key={task.id} className={'tk-plan__row' + (isGroup ? ' tk-plan__row--group' : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS, overflow: 'hidden', columnGap: narrow ? 0 : undefined }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
                   <span className="tk-gantt__name" style={{ ['--c' as string]: trade ? `var(--trade-${trade.color})` : undefined, paddingLeft: `calc(${row.depth} * var(--space-4))` }} title={task.name}>
                     {isGroup ? (
                       <button
@@ -257,23 +267,27 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                       </button>
                     ) : null}
                     <span className="tk-mono tk-muted">{row.number}</span>
-                    {canEdit ? (
+                    {canEdit && !narrow ? (
                       <CommitInput className="tk-plan__cell" aria-label={`${t.plan.name}: ${row.number}`} value={task.name} required maxLength={255} onCommit={(name) => update(task, { name: name.trim() })} />
                     ) : (
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.name}</span>
                     )}
                   </span>
-                  {task.kind === 'task' && canEdit ? (
+                  {narrow ? null : task.kind === 'task' && canEdit ? (
                     <CommitInput className="tk-plan__cell tk-mono" type="number" min={1} max={5000} required aria-label={`${t.plan.duration}: ${row.number} ${task.name}`} value={String(task.duration_days ?? 1)} onCommit={(value) => update(task, { duration_days: Number(value) })} />
                   ) : (
                     <span className="tk-mono tk-muted">{task.kind === 'task' ? task.duration_days : ''}</span>
                   )}
-                  <span className="tk-mono" style={{ fontSize: 12 }}>
-                    {dates?.early_start ? formatDate(dates.early_start) : ''}
-                  </span>
-                  <span className="tk-mono" style={{ fontSize: 12 }}>
-                    {dates?.early_finish && task.kind !== 'milestone' ? formatDate(dates.early_finish) : ''}
-                  </span>
+                  {!narrow && (
+                    <>
+                      <span className="tk-mono" style={{ fontSize: 12 }}>
+                        {dates?.early_start ? formatDate(dates.early_start) : ''}
+                      </span>
+                      <span className="tk-mono" style={{ fontSize: 12 }}>
+                        {dates?.early_finish && task.kind !== 'milestone' ? formatDate(dates.early_finish) : ''}
+                      </span>
+                    </>
+                  )}
                   <button className="tk-btn tk-btn--icon tk-btn--ghost" style={{ height: 28, width: 28 }} aria-label={t.plan.edit(task.name)} title={t.plan.edit(task.name)} onClick={() => show(task.id)}>
                     <Icon name="edit" />
                   </button>

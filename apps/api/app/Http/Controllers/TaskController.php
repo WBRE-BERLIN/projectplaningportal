@@ -6,6 +6,7 @@ use App\Enums\TaskKind;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
 use App\Models\Schedule;
+use App\Models\ScheduleEvent;
 use App\Models\Task;
 use App\Models\Trade;
 use App\Support\ScheduleChanges;
@@ -59,6 +60,7 @@ class TaskController extends Controller
     {
         [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
         $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], ...$this->dateRules()]);
+        $this->refuseIfChangedMeanwhile($request, $schedule, $task);
 
         [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
             $task->fill(array_intersect_key($data, ['name' => true]));
@@ -85,6 +87,7 @@ class TaskController extends Controller
         abort_if($task->kind === TaskKind::Group, 422, 'invalid_progress');
 
         $data = $request->validate(['progress_percent' => ['required', 'integer', 'min:0', 'max:100']]);
+        $this->refuseIfChangedMeanwhile($request, $schedule, $task);
         // A milestone is reached or not.
         abort_if($task->kind === TaskKind::Milestone && ! in_array($data['progress_percent'], [0, 100], true), 422, 'invalid_progress');
 
@@ -146,6 +149,27 @@ class TaskController extends Controller
         });
 
         return response()->json(['deleted' => $ids, 'version' => $version]);
+    }
+
+    /**
+     * Two members changing the same entry: the client names the schedule version it has seen
+     * (header X-Takto-Base-Version). If someone else changed this entry after that version, the
+     * change is refused, so nobody overwrites what they have not seen. Without the header
+     * nothing is checked.
+     */
+    private function refuseIfChangedMeanwhile(Request $request, Schedule $schedule, Task $task): void
+    {
+        $base = $request->header('X-Takto-Base-Version');
+        if (! is_string($base) || ! ctype_digit($base)) {
+            return;
+        }
+        $changed = ScheduleEvent::query()->where('schedule_id', $schedule->id)->where('version', '>', (int) $base)
+            ->whereIn('type', ['task.updated', 'task.progress', 'report.created'])
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $request->user()->id))
+            ->get()->contains(fn (ScheduleEvent $event) => ($event->payload['id'] ?? null) === $task->id
+                // A report counts only when it also set the progress.
+                || ($event->type === 'report.created' && ($event->payload['task_id'] ?? null) === $task->id && ($event->payload['progress'] ?? null) !== null));
+        abort_if($changed, 409, 'conflict');
     }
 
     /** @return array<string, array<int, mixed>> */

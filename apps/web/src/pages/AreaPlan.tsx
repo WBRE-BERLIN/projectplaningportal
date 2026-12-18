@@ -7,11 +7,12 @@ import { buildAreas } from '../lib/areaPlan';
 import { nextWorkingDay, timelineFor, workingDaysBetween, xOf } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { Backdrop, createTask, DAY_WIDTH, HEAD, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { DeadlineBanner, mayReport } from './ScheduleTools';
 
-const SIDE = 240;
+const SIDE_WIDE = 240;
+const SIDE_NARROW = 132;
 /** Height of one line of cards inside a row, and the space above the first. */
 const LANE = 38;
 const PAD = 6;
@@ -27,6 +28,7 @@ export function AreaPlan({ scheduleId, canEdit, filter, userId }: { scheduleId: 
   const [zoom, setZoom] = useState<Zoom>('day');
   const [open, setOpen] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'task' | 'links' | 'reports'>('task');
+  const SIDE = isNarrow() ? SIDE_NARROW : SIDE_WIDE;
   const scroller = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
 

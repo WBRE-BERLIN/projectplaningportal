@@ -103,9 +103,10 @@ Dort laufen keine dauerhaften Prozesse (kein Node-Server, keine WebSockets) und 
 - **Kalender und Gewerke:** Der Arbeitskalender (Bundesland, Arbeitstage, arbeitsfreie Zeiten) gehört zum Projekt; Gewerke gehören zur Organisation.
 - **Mandanten:** Ein Benutzerkonto kann mehreren Organisationen angehören (`memberships` mit Rolle, intern oder extern). Die aktive Organisation steht in der Sitzung und wird nie aus Anfrageparametern gelesen; Routen mit Mandantendaten laufen über die Middleware `RequireOrganization`. Jede Mandantentabelle hat `organization_id`.
 - **Echtzeit:** Kein WebSocket. Clients fragen das Ereignisprotokoll (`schedule_events` mit fortlaufender Versionsnummer) im Abstand weniger Sekunden ab. Konflikte über Versionsnummern. Ein externer WebSocket-Dienst kann später ergänzt werden.
+- **Live-Zusammenarbeit:** Der Client fragt `GET /api/schedules/{id}/live?since=<Version>` alle 5 Sekunden ab (nur bei sichtbarem Tab); die Antwort nennt Version, Änderungen und wer den Plan offen hat (`schedule_presence`, 20 Sekunden gültig). Änderungen an Vorgängen schicken die gesehene Version im Kopf `X-Takto-Base-Version` mit; hat inzwischen jemand anderes denselben Vorgang geändert, antwortet der Server mit 409 `conflict`.
 - **Hintergrundarbeit:** Laravel-Scheduler und Datenbank-Queue, angestoßen per Cronjob.
 - **Dateien/Fotos:** Zunächst auf dem Webspace außerhalb von `public/` (Laravel-Storage), über Flysystem später auf S3-kompatiblen Speicher umstellbar.
-- **Mobile:** Zuerst als installierbare Web-App (PWA) mit IndexedDB für den Offline-Modus; React Native bleibt eine spätere Option.
+- **Mobile:** Installierbare Web-App (PWA): Manifest und Icons in `apps/web/public`, der Service Worker wird als `/sw.js` vom Stamm ausgeliefert und hält nur den Rahmen der App vor (Seiten immer zuerst vom Server). Der Offline-Modus mit IndexedDB folgt; React Native bleibt eine spätere Option. Unter 760 px Breite wird die Seitenleiste zur Schublade, und die Ansicht „Baustelle“ (`SiteList`) ist der Standard.
 - **Hosting:** all-inkl (Deutschland), DSGVO.
 
 ## Architekturregeln
