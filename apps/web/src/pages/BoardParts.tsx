@@ -184,7 +184,7 @@ export function ZoomSlider({ value, onChange }: { value: number; onChange: (valu
   );
 }
 
-export const SCALE_HEIGHT = 62;
+export const SCALE_HEIGHT = 76;
 
 /**
  * The time scale in three lines: month, calendar week, day with its weekday. Zoomed out, the days
@@ -230,7 +230,8 @@ export function BoardScale({ timeline, today, dayLine, onDay }: { timeline: Time
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => onDay?.(cell.day, event.clientX, event.clientY)}
         >
-          {dayWidth >= 34 ? cell.label : cell.label.split(' ')[1]}
+          {dayWidth >= 24 && <small>{cell.label.split(' ')[0]}</small>}
+          <b>{cell.label.split(' ')[1]}</b>
         </button>
       ))}
     </div>

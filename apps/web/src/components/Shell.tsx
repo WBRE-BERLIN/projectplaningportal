@@ -74,6 +74,8 @@ export function Shell({ session }: { session: Session }) {
   // On narrow screens the side bar is a drawer; any navigation closes it.
   const [menu, setMenu] = useState(false);
   const location = useLocation();
+  // On a plan the navigation shrinks to a rail of icons, so the plan gets the whole width.
+  const rail = location.pathname.startsWith('/projekte/');
   useEffect(() => setMenu(false), [location]);
 
   async function logout() {
@@ -83,7 +85,7 @@ export function Shell({ session }: { session: Session }) {
   }
 
   return (
-    <div className={'tk-shell' + (menu ? ' tk-shell--menu' : '')} style={{ minHeight: '100vh' }}>
+    <div className={'tk-shell' + (menu ? ' tk-shell--menu' : '') + (rail ? ' tk-shell--rail' : '')} style={{ minHeight: '100vh' }}>
       {menu && <div className="tk-shell__veil" onClick={() => setMenu(false)} />}
       <aside className="tk-side">
         <div style={{ padding: 'var(--space-1) var(--space-2) var(--space-3)' }}>
@@ -91,28 +93,31 @@ export function Shell({ session }: { session: Session }) {
         </div>
         <OrgSwitcher session={session} />
         <div style={{ height: 'var(--space-2)' }} />
-        <NavLink className="tk-nav" to="/" end>
+        <NavLink className="tk-nav" to="/" end title={t.nav.projects}>
           <Icon name="gantt" />
-          {t.nav.projects}
+          <span className="tk-nav__label">{t.nav.projects}</span>
         </NavLink>
         {current && !current.is_external && (
-          <NavLink className="tk-nav" to="/gewerke">
+          <NavLink className="tk-nav" to="/gewerke" title={t.nav.trades}>
             <Icon name="trade" />
-            {t.nav.trades}
+            <span className="tk-nav__label">{t.nav.trades}</span>
           </NavLink>
         )}
         {current?.role === 'admin' && (
-          <NavLink className="tk-nav" to="/mitglieder">
+          <NavLink className="tk-nav" to="/mitglieder" title={t.nav.members}>
             <Icon name="user" />
-            {t.nav.members}
+            <span className="tk-nav__label">{t.nav.members}</span>
           </NavLink>
         )}
         <div className="tk-grow" />
-        <NavLink className="tk-nav" to="/konto">
+        <NavLink className="tk-nav" to="/konto" title={session.user.name}>
           <span className="tk-avatar tk-avatar--brand">{initials(session.user.name)}</span>
-          {session.user.name}
+          <span className="tk-nav__label">{session.user.name}</span>
         </NavLink>
-        <span className="tk-caption" style={{ padding: 'var(--space-1) var(--space-2)' }}>
+        <button className="tk-nav tk-side__logout" title={t.nav.logout} aria-label={t.nav.logout} onClick={logout}>
+          <Icon name="logout" />
+        </button>
+        <span className="tk-caption tk-side__release" style={{ padding: 'var(--space-1) var(--space-2)' }}>
           Takto {release.version} · {release.codename}
         </span>
       </aside>
@@ -125,7 +130,7 @@ export function Shell({ session }: { session: Session }) {
         </div>
         <div className="tk-grow" />
         {current && <NotificationBell key={current.id} />}
-        <button className="tk-btn tk-btn--ghost" onClick={logout}>
+        <button className="tk-btn tk-btn--ghost tk-top__logout" onClick={logout}>
           <Icon name="logout" />
           <span className="tk-top__wide">{t.nav.logout}</span>
         </button>

@@ -16,7 +16,7 @@ import { isNarrow, todayDay, useBarDrag, usePlan, usePlanScroll, useStored } fro
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { DeadlineBanner, mayReport } from './ScheduleTools';
 
-const SIDE_WIDE = 250;
+const SIDE_WIDE = 300;
 const SIDE_NARROW = 132;
 /** Height of one line of cards inside a row, of a card, and of the line that carries the milestones. */
 const LANE = 46;
@@ -802,7 +802,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
         }}
       />
       <div className="tk-pb__body">
-        <div ref={scroller} className={'tk-pb__scroll' + (focusSet ? ' tk-pb--focus' : '')} style={{ ['--day-w' as string]: `${dayWidth}px` }} data-testid="area-plan">
+        <div ref={scroller} className={'tk-pb__scroll' + (focusSet ? ' tk-pb--focus' : '') + (dayWidth >= 12 ? ' tk-pb--days' : ' tk-pb--weeks')} style={{ ['--day-w' as string]: `${dayWidth}px` }} data-testid="area-plan">
           <div className="tk-plan__inner">
             <div className="tk-pb__side" style={{ width: SIDE }}>
               <div className="tk-pb__corner" style={{ height: SCALE_HEIGHT }}>
@@ -823,7 +823,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                   <div
                     key={row.key}
                     className={'tk-pb__row' + level}
-                    style={{ height: place?.height, paddingLeft: 6 + row.depth * 14 }}
+                    style={{ height: place?.height, paddingLeft: 10 + row.depth * 18 }}
                     data-row={row.key}
                     aria-selected={rowSel === row.key}
                     onClick={() => {
