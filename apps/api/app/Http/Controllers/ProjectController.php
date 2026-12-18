@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Project;
+use App\Models\ProjectAccess;
 use App\Scheduling\Holidays;
 use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,8 @@ class ProjectController extends Controller
 
         return response()->json([
             'projects' => Project::query()->where('organization_id', $membership->organization_id)
+                // External members see the projects shared with them.
+                ->when($membership->is_external, fn ($query) => $query->whereIn('id', ProjectAccess::query()->where('membership_id', $membership->id)->select('project_id')))
                 ->with(['schedules', 'closures'])->orderBy('name')->get()->map($this->present(...)),
         ]);
     }

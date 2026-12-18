@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BaselineController;
 use App\Http\Controllers\ClosureController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MicrosoftController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\ProjectAccessController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TaskController;
@@ -48,7 +50,13 @@ Route::prefix('api')->group(function () {
             Route::delete('/schedules/{id}', [ScheduleController::class, 'destroy']);
             Route::post('/schedules/{scheduleId}/tasks', [TaskController::class, 'store']);
             Route::patch('/tasks/{id}', [TaskController::class, 'update']);
+            Route::patch('/tasks/{id}/progress', [TaskController::class, 'progress']);
             Route::post('/tasks/{id}/move', [TaskController::class, 'move']);
+            Route::post('/schedules/{scheduleId}/baselines', [BaselineController::class, 'store']);
+            Route::delete('/baselines/{id}', [BaselineController::class, 'destroy']);
+            Route::get('/projects/{projectId}/access', [ProjectAccessController::class, 'index']);
+            Route::put('/projects/{projectId}/access/{membershipId}', [ProjectAccessController::class, 'update']);
+            Route::delete('/projects/{projectId}/access/{membershipId}', [ProjectAccessController::class, 'destroy']);
             Route::delete('/tasks/{id}', [TaskController::class, 'destroy']);
             Route::post('/schedules/{scheduleId}/dependencies', [DependencyController::class, 'store']);
             Route::patch('/dependencies/{id}', [DependencyController::class, 'update']);

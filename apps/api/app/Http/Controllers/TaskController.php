@@ -72,6 +72,32 @@ class TaskController extends Controller
         return response()->json(['task' => $task->toApi(), 'version' => $version]);
     }
 
+    /**
+     * Reports how far a task is. Open to everyone who may report on the task (see progressScope),
+     * which includes trades on the tasks of their own trade.
+     */
+    public function progress(Request $request, string $id): JsonResponse
+    {
+        $membership = $this->membership($request);
+        [$task, $schedule] = $this->findTask($membership, $id);
+        $scope = $this->progressScope($membership, $schedule->project_id);
+        abort_unless($scope['scope'] === 'all' || ($scope['scope'] === 'trade' && $task->trade_id === $scope['trade_id']), 403, 'progress_not_allowed');
+        abort_if($task->kind === TaskKind::Group, 422, 'invalid_progress');
+
+        $data = $request->validate(['progress_percent' => ['required', 'integer', 'min:0', 'max:100']]);
+        // A milestone is reached or not.
+        abort_if($task->kind === TaskKind::Milestone && ! in_array($data['progress_percent'], [0, 100], true), 422, 'invalid_progress');
+
+        [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
+            $from = $task->progress_percent;
+            $task->update($data);
+
+            return ['task.progress', ['id' => $task->id, 'from' => $from, 'to' => $task->progress_percent], $task];
+        });
+
+        return response()->json(['task' => $task->toApi(), 'version' => $version]);
+    }
+
     /** Puts a task below another group (or the top level) at a position among its new siblings. */
     public function move(Request $request, string $id): JsonResponse
     {

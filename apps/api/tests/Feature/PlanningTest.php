@@ -98,13 +98,14 @@ class PlanningTest extends TestCase
         $this->deleteJson("/api/projects/{$ids['project']}")->assertForbidden();
     }
 
-    public function test_external_members_see_no_planning_data_yet(): void
+    public function test_external_members_see_nothing_that_is_not_shared_with_them(): void
     {
         $ids = $this->project();
 
-        $this->actingAs($this->member(Role::Trade, external: true))->getJson('/api/projects')
-            ->assertForbidden()->assertJsonPath('message', 'project_access_denied');
-        $this->getJson("/api/schedules/{$ids['schedule']}")->assertForbidden();
+        $this->actingAs($this->member(Role::Editor, external: true))->getJson('/api/projects')->assertOk()->assertJsonCount(0, 'projects');
+        $this->getJson("/api/projects/{$ids['project']}")->assertNotFound();
+        $this->getJson("/api/schedules/{$ids['schedule']}")->assertNotFound();
+        $this->postJson("/api/schedules/{$ids['schedule']}/tasks", ['kind' => 'task', 'name' => 'X'])->assertNotFound();
     }
 
     public function test_guests_are_rejected(): void

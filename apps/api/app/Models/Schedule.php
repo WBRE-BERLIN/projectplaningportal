@@ -32,6 +32,12 @@ class Schedule extends Model
         return $this->hasMany(Dependency::class);
     }
 
+    /** @return HasMany<Baseline, $this> */
+    public function baselines(): HasMany
+    {
+        return $this->hasMany(Baseline::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
     /** @return HasMany<ScheduleEvent, $this> */
     public function events(): HasMany
     {

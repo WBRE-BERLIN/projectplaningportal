@@ -11,9 +11,11 @@ export function planningRights(session: Session) {
   const current = session.organizations.find((o) => o.id === session.current_organization_id);
   const internal = current !== undefined && !current.is_external;
   return {
-    canView: internal,
+    canView: current !== undefined,
+    // External members see the projects shared with them and never plan.
+    isExternal: current !== undefined && current.is_external,
     canPlan: internal && (current.role === 'admin' || current.role === 'planner'),
-    canEdit: internal && (current.role === 'admin' || current.role === 'planner' || current.role === 'editor'),
+    canEdit: current !== undefined && (current.role === 'admin' || current.role === 'planner' || current.role === 'editor'),
   };
 }
 
@@ -146,8 +148,8 @@ export function Projects({ session }: { session: Session }) {
         <div className="tk-card">
           <div className="tk-empty">
             <Logo />
-            <h2 className="tk-h">{t.projects.emptyTitle}</h2>
-            <p>{rights.canPlan ? t.projects.emptyText : t.projects.emptyTextReader}</p>
+            <h2 className="tk-h">{rights.isExternal ? t.projects.externalTitle : t.projects.emptyTitle}</h2>
+            <p>{rights.canPlan ? t.projects.emptyText : rights.isExternal ? t.projects.externalText : t.projects.emptyTextReader}</p>
             {createButton}
           </div>
         </div>

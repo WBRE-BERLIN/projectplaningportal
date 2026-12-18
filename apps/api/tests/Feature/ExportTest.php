@@ -56,8 +56,8 @@ class ExportTest extends TestCase
         $xml = simplexml_load_string((string) $zip->getFromName('xl/worksheets/sheet1.xml'));
         $rows = [];
         foreach ($xml->sheetData->row as $row) {
-            // Empty cells are left out of the file, so the column comes from the cell reference (A … M).
-            $cells = array_fill(0, 13, '');
+            // Empty cells are left out of the file, so the column comes from the cell reference (A … N).
+            $cells = array_fill(0, 14, '');
             foreach ($row->c as $cell) {
                 $cells[ord((string) $cell['r']) - ord('A')] = isset($cell->is) ? (string) $cell->is->t : (string) $cell->v;
             }
@@ -88,6 +88,7 @@ class ExportTest extends TestCase
         // Dates are real dates: serial numbers of 2027-03-09 and 2027-03-11.
         $this->assertSame(['46455', '46457'], array_slice($rows[3], 4, 2));
         $this->assertSame('46455', $rows[4][11]);
+        $this->assertSame(['Fortschritt (%)', '0'], [$rows[0][13], $rows[2][13]]);
     }
 
     public function test_pdf_is_rendered_in_both_formats(): void
@@ -125,7 +126,7 @@ class ExportTest extends TestCase
         $this->actingAs($this->member(Role::Viewer))->get("/api/schedules/{$this->schedule}/export.xlsx")->assertOk();
         $this->get("/api/schedules/{$this->schedule}/export.pdf")->assertOk();
 
-        $this->actingAs($this->member(Role::Trade, external: true))->getJson("/api/schedules/{$this->schedule}/export.pdf")->assertForbidden();
+        $this->actingAs($this->member(Role::Trade, external: true))->getJson("/api/schedules/{$this->schedule}/export.pdf")->assertNotFound();
         $this->actingAs($this->member(Role::Admin, Organization::create(['name' => 'Bau Zwei'])));
         $this->getJson("/api/schedules/{$this->schedule}/export.xlsx")->assertNotFound();
         $this->getJson("/api/schedules/{$this->schedule}/export.pdf")->assertNotFound();

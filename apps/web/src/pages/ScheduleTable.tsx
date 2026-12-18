@@ -6,7 +6,7 @@ import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { buildRows, filterTasks, moveTargets, type MoveTarget, type TaskFilter, type TaskRow } from '../lib/taskTree';
 import { DependencyDialog } from './DependencyDialog';
-import { DeadlineBanner } from './ScheduleTools';
+import { BaselineBar, DeadlineBanner, mayReport, VarianceBadge } from './ScheduleTools';
 
 function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean }) {
   if (kind === 'milestone') {
@@ -23,10 +23,15 @@ function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean 
   );
 }
 
-export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: string; canEdit: boolean; filter: TaskFilter }) {
+export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBaseline }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void }) {
   const client = useQueryClient();
   const key = ['schedule', scheduleId];
-  const schedule = useQuery({ queryKey: key, queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}`) });
+  const schedule = useQuery({
+    queryKey: [...key, baselineId ?? ''],
+    queryFn: () => api<ScheduleData>('GET', `/schedules/${scheduleId}${baselineId ? `?baseline=${baselineId}` : ''}`),
+    // Keeps the plan on screen while another baseline loads.
+    placeholderData: (previous) => previous,
+  });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -50,7 +55,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
   if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
 
   const tasks = schedule.data.tasks;
-  const { dependencies, computed } = schedule.data;
+  const { dependencies, computed, baseline, progress } = schedule.data;
   // A filter shows its matches even inside collapsed groups.
   const visible = filterTasks(tasks, computed.tasks, filter);
   const rows = buildRows(tasks, visible ? new Set() : collapsed, visible);
@@ -84,6 +89,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
 
   const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'start_date' | 'duration_days' | 'is_contractual' | 'trade_id'>>) =>
     change(() => api('PATCH', `/tasks/${task.id}`, changes));
+  const report = (task: Task, progress_percent: number) => change(() => api('PATCH', `/tasks/${task.id}/progress`, { progress_percent }));
   const move = (task: Task, target: MoveTarget) => change(() => api('POST', `/tasks/${task.id}/move`, target));
 
   function remove(row: TaskRow) {
@@ -139,6 +145,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
           {computed.project_finish && <span className="tk-badge tk-badge--brand">{t.schedule.projectFinish(formatDate(computed.project_finish))}</span>}
         </span>
       </div>
+      <BaselineBar schedule={schedule.data} onSelect={onBaseline} run={change} />
       <ErrorMessage>{linking ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <DeadlineBanner schedule={schedule.data} />
@@ -156,6 +163,8 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
               </th>
               <th>{t.schedule.colFinish}</th>
               <th title={t.schedule.floatHint}>{t.schedule.colFloat}</th>
+              <th style={{ width: 130 }}>{t.progress.col}</th>
+              {baseline && <th title={t.baseline.colHint}>{t.baseline.col}</th>}
               <th>{t.schedule.colPredecessors}</th>
               <th>{t.schedule.colTrade}</th>
               {canEdit && <th style={{ width: 1 }} />}
@@ -164,7 +173,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? 9 : 8} className="tk-muted">
+                <td colSpan={(canEdit ? 10 : 9) + (baseline ? 1 : 0)} className="tk-muted">
                   {t.schedule.noMatch}
                 </td>
               </tr>
@@ -304,6 +313,50 @@ export function ScheduleTable({ scheduleId, canEdit, filter }: { scheduleId: str
                       </span>
                     )}
                   </td>
+                  <td>
+                    {task.kind === 'milestone' ? (
+                      mayReport(schedule.data, task) ? (
+                        <label className="tk-check">
+                          <input
+                            type="checkbox"
+                            aria-label={`${t.progress.reached}: ${label}`}
+                            checked={task.progress_percent >= 100}
+                            disabled={run.isPending}
+                            onChange={(e) => report(task, e.target.checked ? 100 : 0)}
+                          />
+                          {t.progress.reached}
+                        </label>
+                      ) : (
+                        <span className={task.progress_percent >= 100 ? 'tk-badge tk-badge--ok' : 'tk-muted'}>{task.progress_percent >= 100 ? t.progress.reached : t.progress.open}</span>
+                      )
+                    ) : mayReport(schedule.data, task) ? (
+                      <span className="tk-row" style={{ flexWrap: 'nowrap', gap: 'var(--space-1)' }}>
+                        <CommitInput
+                          className="tk-input tk-mono"
+                          style={{ width: 72, textAlign: 'right' }}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          required
+                          aria-label={`${t.progress.label}: ${label}`}
+                          value={String(task.progress_percent)}
+                          onCommit={(percent) => report(task, Number(percent))}
+                        />
+                        <span className="tk-caption">%</span>
+                      </span>
+                    ) : (
+                      <span className="tk-row" style={{ flexWrap: 'nowrap', gap: 'var(--space-2)' }} title={isGroup ? t.progress.groupHint : undefined}>
+                        <span className="tk-progress" style={{ flex: 1 }}>
+                          <i style={{ width: `${progress[task.id] ?? 0}%` }} />
+                        </span>
+                        <span className="tk-mono tk-caption">{progress[task.id] ?? 0} %</span>
+                      </span>
+                    )}
+                  </td>
+                  {baseline && (
+                    <td>{isGroup ? <span className="tk-muted">–</span> : <VarianceBadge days={baseline.tasks[task.id]?.finish_variance_days} baselineFinish={baseline.tasks[task.id]?.early_finish} />}</td>
+                  )}
                   <td>
                     {isGroup ? (
                       <span className="tk-muted">–</span>

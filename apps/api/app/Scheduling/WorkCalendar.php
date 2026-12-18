@@ -153,4 +153,23 @@ final class WorkCalendar
 
         return $low;
     }
+
+    /**
+     * How many working days `to` lies after `from`; negative when it lies before. Counts the
+     * working days d with from < d <= to. Mirrors workingDayDifference in calendar.ts.
+     *
+     * @throws InvalidArgumentException invalid_calendar or invalid_date
+     */
+    public static function difference(mixed $calendar, mixed $from, mixed $to): int
+    {
+        $fromDay = self::parseDay($from);
+        $toDay = self::parseDay($to);
+        if ($fromDay === null || $toDay === null) {
+            throw new InvalidArgumentException('invalid_date');
+        }
+        $work = new self($calendar, min($fromDay, $toDay));
+
+        // indexOnOrAfter(day + 1): working days from the earlier date up to and including a day.
+        return $work->indexOnOrAfter($toDay + 1) - $work->indexOnOrAfter($fromDay + 1);
+    }
 }

@@ -16,7 +16,7 @@ function xsrfToken(): string {
   return match ? decodeURIComponent(match[1]) : '';
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const response = await fetch('/api' + path, {
     method,
     credentials: 'same-origin',
@@ -127,6 +127,8 @@ export interface Task {
   is_contractual: boolean;
   /** Groups have none. */
   trade_id: string | null;
+  /** 0–100 as reported. Groups: see `ScheduleData.progress`. */
+  progress_percent: number;
 }
 
 /** FS = Ende-Anfang (EA), SS = Anfang-Anfang (AA), FF = Ende-Ende (EE), SF = Anfang-Ende (AE). */
@@ -164,5 +166,37 @@ export interface ScheduleData {
   calendar: { workingWeekdays: number[]; nonWorkingDates: string[]; holidayRegion: string | null };
   tasks: Task[];
   dependencies: Dependency[];
+  /** Progress of every entry in percent; a group's follows from what is below it. */
+  progress: Record<string, number>;
+  baselines: BaselineInfo[];
+  /** Comparison with one baseline (the one asked for, else the newest). Null: there is none. */
+  baseline: (BaselineInfo & { finish_variance_days: number | null; tasks: Record<string, BaselineTask | undefined> }) | null;
+  /** What the signed-in member may do in this schedule. */
+  access: { can_plan: boolean; can_edit: boolean; progress: { scope: 'all' | 'trade' | 'none'; trade_id: string | null } };
   computed: { ok: boolean; errors: { code: string }[]; project_finish: string | null; tasks: Record<string, ComputedTask> };
+}
+
+export interface BaselineInfo {
+  id: string;
+  name: string;
+  /** Day it was frozen, `YYYY-MM-DD`. */
+  created_at: string;
+  project_finish: string | null;
+}
+
+export interface BaselineTask {
+  early_start: string | null;
+  early_finish: string | null;
+  /** Working days the entry now finishes after its baseline; negative: before. Null: nothing to compare. */
+  finish_variance_days: number | null;
+}
+
+/** An external member in the sharing dialog of a project. */
+export interface ProjectShare {
+  membership_id: string;
+  name: string;
+  email: string;
+  role: Role;
+  has_access: boolean;
+  trade_id: string | null;
 }
