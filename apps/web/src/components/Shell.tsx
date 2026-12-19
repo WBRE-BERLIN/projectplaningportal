@@ -117,7 +117,8 @@ function Connection() {
 export function Shell({ session }: { session: Session }) {
   const current = session.organizations.find((o) => o.id === session.current_organization_id);
   const location = useLocation();
-  // On a plan the navigation shrinks to a rail of icons, so the plan gets the whole width.
+  // The navigation is a dark rail of icons on every page, so the plan and the other pages look alike.
+  // `rail`: inside a project, where the plan fills the page.
   const rail = location.pathname.startsWith('/projekte/');
   const { logout, element } = useLogout();
 
@@ -135,7 +136,7 @@ export function Shell({ session }: { session: Session }) {
   const at = (path: string) => location.pathname === path;
 
   return (
-    <div className={'tk-shell' + (rail ? ' tk-shell--rail' : '')} style={{ minHeight: '100vh' }}>
+    <div className={'tk-shell tk-shell--rail' + (rail ? '' : ' tk-shell--page')} style={{ minHeight: '100vh' }}>
       <aside className="tk-side">
         <div style={{ padding: 'var(--space-1) var(--space-2) var(--space-3)' }}>
           <Logo />

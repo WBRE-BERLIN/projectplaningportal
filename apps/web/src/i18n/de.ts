@@ -605,7 +605,7 @@ export const de = {
     legendHoliday: 'Feiertag / arbeitsfreie Zeit',
     barLabel: (name: string, start: string, finish: string) => `${name}, ${start} bis ${finish}`,
     milestoneLabel: (name: string, date: string) => `${name}, ${date}`,
-    help: 'Balken ziehen: verschieben. Rechten Rand ziehen: Dauer ändern. Punkt am Balkenende auf einen anderen Balken ziehen: verknüpfen. Doppelklick: bearbeiten. Leere Fläche ziehen: Ausschnitt verschieben. Strg + Mausrad: Maßstab. Mit Tastatur: ←/→ verschiebt, Umschalt+←/→ ändert die Dauer, Eingabe öffnet den Eintrag.',
+    help: 'Balken oder Zeile anklicken: Eintrag in der Seitenleiste öffnen. Doppelklick auf einen Balken: bearbeiten. Doppelklick auf eine freie Stelle: Vorgang dort anlegen. Rechtsklick: Menü. Balken ziehen: verschieben. Rechten Rand ziehen: Dauer ändern. Punkt am Balkenende auf einen anderen Balken ziehen: verknüpfen. Leere Fläche ziehen: Ausschnitt verschieben. Strg + Mausrad: Maßstab. Mit Tastatur: ←/→ verschiebt, Umschalt+←/→ ändert die Dauer, Eingabe öffnet, E bearbeitet, Entf löscht.',
     linkFrom: (name: string) => `Nachfolger von „${name}“ verknüpfen`,
   },
   members: {

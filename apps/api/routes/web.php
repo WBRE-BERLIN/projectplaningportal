@@ -104,6 +104,7 @@ Route::prefix('api')->group(function () {
             Route::post('/schedules/{variantId}/live', [PlanController::class, 'goLive']);
             Route::get('/sequences', [SequenceController::class, 'index']);
             Route::post('/sequences', [SequenceController::class, 'store']);
+            Route::post('/sequences/standard', [SequenceController::class, 'standard']);
             Route::put('/sequences/{id}', [SequenceController::class, 'update']);
             Route::delete('/sequences/{id}', [SequenceController::class, 'destroy']);
             Route::post('/schedules/{scheduleId}/sequences/{id}/insert', [SequenceController::class, 'insert']);
