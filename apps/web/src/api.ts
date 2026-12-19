@@ -1,4 +1,5 @@
 /** Thin wrapper around fetch for the same-origin Laravel API (session cookie + CSRF header). */
+import { browserStore, Offline, uuid7, type Outcome, type Pending, type PendingInput } from './lib/offline';
 
 export class ApiError extends Error {
   constructor(
@@ -22,29 +23,112 @@ export function setBaseVersion(version: number | null): void {
   baseVersion = version;
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const response = await fetch('/api' + path, {
-    method,
-    credentials: 'same-origin',
-    headers: {
-      Accept: 'application/json',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(method !== 'GET' ? { 'X-XSRF-TOKEN': xsrfToken() } : {}),
-      ...(method === 'PATCH' && path.startsWith('/tasks/') && baseVersion !== null ? { 'X-Takto-Base-Version': String(baseVersion) } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+/** The request did not reach the server. */
+function unreachable(): never {
+  offline.reached(false);
+  throw new ApiError(0, 'offline');
+}
 
+async function answer<T>(response: Response, tooLarge = false): Promise<T> {
   if (response.status === 204) return undefined as T;
-
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const payload = (data ?? {}) as { message?: string; errors?: Record<string, string[]> };
     const fields = payload.errors ?? {};
     const firstFieldCode = Object.values(fields)[0]?.[0];
-    throw new ApiError(response.status, firstFieldCode ?? payload.message ?? 'unknown', fields);
+    // The web server refuses a request that is too large before the app sees it.
+    throw new ApiError(response.status, tooLarge && response.status === 413 ? 'upload_too_large' : (firstFieldCode ?? payload.message ?? 'unknown'), fields);
   }
   return data as T;
+}
+
+function send(method: string, path: string, body?: unknown, versioned = true): Promise<Response> {
+  return fetch('/api' + path, {
+    method,
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+      ...(method !== 'GET' ? { 'X-XSRF-TOKEN': xsrfToken() } : {}),
+      ...(versioned && method === 'PATCH' && path.startsWith('/tasks/') && baseVersion !== null ? { 'X-Takto-Base-Version': String(baseVersion) } : {}),
+    },
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+  });
+}
+
+export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await send(method, path, body);
+  } catch {
+    // Without a connection: what was loaded last, where the app keeps it.
+    const kept = method === 'GET' ? await offline.recall<T>(path) : undefined;
+    if (kept !== undefined) {
+      offline.reached(false);
+      return kept;
+    }
+    return unreachable();
+  }
+  offline.reached(true);
+  const data = await answer<T>(response);
+  if (method === 'GET') void offline.remember(path, data);
+  return data;
+}
+
+/** Sends something that waited on the device. No base version: the report made last counts. */
+async function sendPending(entry: Pending): Promise<Outcome> {
+  const once = () => {
+    if (entry.kind === 'progress') return send('PATCH', `/tasks/${entry.taskId}/progress`, { progress_percent: entry.progress }, false);
+    if (entry.kind === 'ticket') return send('PATCH', `/tickets/${entry.ticketId}`, { status: entry.status });
+    return send('POST', `/tasks/${entry.taskId}/reports`, reportForm(entry.fields, entry.photos, entry.id));
+  };
+  try {
+    let response = await once();
+    // The form token ran out while the device was away; any answer of the server brings a new one.
+    if (response.status === 419) {
+      await send('GET', '/me');
+      response = await once();
+    }
+    if (response.status === 401) return 'signed_out';
+    if (response.status >= 500 || response.status === 429 || response.status === 419) return 'failed';
+    return response.ok ? 'sent' : 'refused';
+  } catch {
+    return 'offline';
+  }
+}
+
+export const offline = new Offline(browserStore(), sendPending);
+
+function reportForm(fields: Record<string, string>, photos: Blob[], clientId: string): FormData {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  form.append('client_id', clientId);
+  photos.forEach((photo, index) => form.append('photos[]', photo, `foto-${index + 1}.jpg`));
+  return form;
+}
+
+/**
+ * The three things the site reports. With a connection they go to the server at once; without,
+ * they wait on the device. Returns true when the report waits.
+ */
+async function orQueue(now: () => Promise<unknown>, later: PendingInput): Promise<boolean> {
+  try {
+    await now();
+    return false;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'offline') throw error;
+    await offline.queue(later);
+    return true;
+  }
+}
+export function reportProgress(scheduleId: string, taskId: string, progress: number): Promise<boolean> {
+  return orQueue(() => api('PATCH', `/tasks/${taskId}/progress`, { progress_percent: progress }), { kind: 'progress', scheduleId, taskId, progress });
+}
+export function sendReport(scheduleId: string, taskId: string, fields: Record<string, string>, photos: Blob[]): Promise<boolean> {
+  return orQueue(() => upload(`/tasks/${taskId}/reports`, reportForm(fields, photos, uuid7())), { kind: 'report', scheduleId, taskId, fields, photos });
+}
+export function setTicketStatus(projectId: string, ticketId: string, status: TicketStatus): Promise<boolean> {
+  return orQueue(() => api('PATCH', `/tickets/${ticketId}`, { status }), { kind: 'ticket', projectId, ticketId, status });
 }
 
 export type Role = 'admin' | 'planner' | 'editor' | 'viewer' | 'trade';
@@ -233,22 +317,14 @@ export interface ProjectShare {
 
 /** Sends a form with files (multipart) to the API; errors as in `api`. */
 export async function upload<T>(path: string, form: FormData): Promise<T> {
-  const response = await fetch('/api' + path, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
-    body: form,
-  });
-  if (response.status === 204) return undefined as T;
-  const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const payload = (data ?? {}) as { message?: string; errors?: Record<string, string[]> };
-    const fields = payload.errors ?? {};
-    const firstFieldCode = Object.values(fields)[0]?.[0];
-    // The web server refuses a request that is too large before the app sees it.
-    throw new ApiError(response.status, response.status === 413 ? 'upload_too_large' : (firstFieldCode ?? payload.message ?? 'unknown'), fields);
+  let response: Response;
+  try {
+    response = await send('POST', path, form);
+  } catch {
+    return unreachable();
   }
-  return data as T;
+  offline.reached(true);
+  return answer<T>(response, true);
 }
 
 export type DisruptionReason = 'weather' | 'material' | 'staff' | 'predecessor' | 'planning' | 'rework' | 'other';
@@ -283,6 +359,9 @@ export interface StatusReport {
   created_at: string;
   /** Ids of the photos; the image is at `/api/report-photos/{id}`. */
   photos: string[];
+  /** Written without a connection and not sent yet. */
+  pending?: boolean;
+  pending_photos?: number;
 }
 
 export type TicketKind = 'task' | 'rework' | 'defect';

@@ -51,7 +51,18 @@ class StatusReportController extends Controller
             'photos' => ['sometimes', 'array', 'max:'.self::MAX_PHOTOS],
             // Checked by content, not by file name. The client scales photos down before sending.
             'photos.*' => ['file', 'mimetypes:image/jpeg,image/png,image/webp', 'max:8192'],
+            // Given by a device that wrote the report without a connection.
+            'client_id' => ['nullable', 'uuid'],
         ]);
+        // Sent again because the first answer got lost: the report is already there.
+        if (isset($data['client_id'])) {
+            $known = StatusReport::withTrashed()->where('organization_id', $schedule->organization_id)->where('client_id', $data['client_id'])->first();
+            if ($known !== null) {
+                abort_if($known->user_id !== $request->user()->id || $known->task_id !== $task->id, 422, 'invalid_report');
+
+                return response()->json(['report' => $known->load(['user', 'photos'])->toApi(), 'task' => $task->toApi()]);
+            }
+        }
         $text = trim((string) ($data['text'] ?? ''));
         $progress = isset($data['progress_percent']) ? (int) $data['progress_percent'] : null;
         $files = $request->file('photos', []);
@@ -79,6 +90,7 @@ class StatusReportController extends Controller
                     'reason' => $data['reason'] ?? null,
                     'state' => $state,
                     'progress_percent' => $progress,
+                    'client_id' => $data['client_id'] ?? null,
                 ]);
                 foreach ($files as $file) {
                     $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$file->getMimeType()];

@@ -8,6 +8,7 @@ use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\ScheduleVersion;
 use App\Models\Task;
+use App\Models\TaskFile;
 use App\Support\PlanState;
 use App\Support\PlanWriter;
 use App\Support\ProgressRollup;
@@ -16,6 +17,8 @@ use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -272,10 +275,40 @@ class PlanController extends Controller
                 Task::query()->whereKey($from)->update(['origin_task_id' => $to]);
             }
 
+            $this->copyFiles($variant, $ids);
+
             return ['plan.variant_live', ['variant_id' => $variant->id, 'name' => $variant->name], null];
         });
 
         return response()->json(['id' => $live->id, 'version' => $version]);
+    }
+
+    /**
+     * Files attached in the variant go to the live entries. A file the live entry already has
+     * (same name and size) is left alone, so going live twice does not double them.
+     *
+     * @param  array<string, string>  $ids  variant task id => live task id
+     */
+    private function copyFiles(Schedule $variant, array $ids): int
+    {
+        $copied = 0;
+        foreach (TaskFile::query()->where('schedule_id', $variant->id)->orderBy('created_at')->orderBy('id')->get() as $file) {
+            $target = $ids[$file->task_id] ?? null;
+            if ($target === null || TaskFile::query()->where('task_id', $target)->where('name', $file->name)->where('size', $file->size)->exists()) {
+                continue;
+            }
+            $path = "task-files/{$file->organization_id}/{$target}/".Str::uuid7().'.'.pathinfo($file->path, PATHINFO_EXTENSION);
+            if (! Storage::disk('local')->copy($file->path, $path)) {
+                continue;
+            }
+            TaskFile::create([
+                'organization_id' => $file->organization_id, 'schedule_id' => $variant->variant_of, 'task_id' => $target,
+                'user_id' => $file->user_id, 'name' => $file->name, 'path' => $path, 'mime' => $file->mime, 'size' => $file->size,
+            ]);
+            $copied++;
+        }
+
+        return $copied;
     }
 
     /** @return array{0: ScheduleVersion, 1: Schedule} */

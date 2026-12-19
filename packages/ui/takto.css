@@ -751,3 +751,88 @@ a { color: var(--brand); }
 .tk-file__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tk-file__text a { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-ptabs button { padding: 0 var(--space-2); font-size: 13px; }
+
+/* ── Phone (Release 1.2): bar at the bottom, sheets from below, cards instead of tables ── */
+.tk-tabs, .tk-top__mark, .tk-only-phone { display: none; }
+.tk-net { position: fixed; z-index: 45; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); width: max-content; max-width: calc(100vw - 2 * var(--space-3)); padding: var(--space-2) var(--space-3); border-radius: var(--radius-pill); background: var(--ink); color: var(--surface); box-shadow: var(--shadow-md); font-size: 13px; line-height: 18px; }
+.tk-net--off { background: var(--warn); color: var(--on-brand); }
+.tk-net .tk-icon { flex: none; width: 16px; height: 16px; }
+.tk-net .tk-textbtn { color: inherit; white-space: nowrap; }
+.tk-site__head { display: flex; flex-direction: column; gap: var(--space-2); }
+.tk-site__tabs { align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tk-site__tabs button { height: 44px; padding: 0 var(--space-1); }
+.tk-site__count { margin-left: var(--space-1); opacity: .7; font-family: var(--font-mono); font-size: 12px; }
+@media (max-width: 760px) {
+  html, body { overscroll-behavior-y: none; }
+  .tk-shell, .tk-shell--rail { --tabs-h: calc(58px + env(safe-area-inset-bottom, 0px)); height: 100dvh; min-height: 0 !important; }
+  .tk-side, .tk-top__menu, .tk-top__logout { display: none; }
+  .tk-only-phone { display: flex; }
+  .tk-top { padding: env(safe-area-inset-top, 0px) var(--space-3) 0; }
+  .tk-top__mark { display: inline-flex; }
+  .tk-top__mark .tk-logo { font-size: 0; gap: 0; }
+  .tk-main { padding: var(--space-3); -webkit-overflow-scrolling: touch; }
+  .tk-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--surface); border-top: 1px solid var(--line); }
+  .tk-tabs__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; color: var(--ink-muted); text-decoration: none; font-size: 11px; line-height: 14px; font-weight: 600; -webkit-tap-highlight-color: transparent; }
+  .tk-tabs__item .tk-icon { width: 22px; height: 22px; }
+  .tk-tabs__item[aria-current="page"] { color: var(--brand); box-shadow: inset 0 2px 0 var(--brand); }
+  /* The notice about the connection is a line under the top bar, so it covers nothing. */
+  .tk-shell, .tk-shell--rail { display: flex; flex-direction: column; }
+  .tk-top { order: 0; flex: none; height: calc(52px + env(safe-area-inset-top, 0px)); }
+  .tk-net { order: 1; position: static; transform: none; width: auto; max-width: none; border-radius: 0; box-shadow: none; flex: none; }
+  .tk-main { order: 2; flex: 1 1 0; min-height: 0; }
+  .tk-tabs { order: 3; flex: none; }
+
+  /* The bar of a plan: the name first, the tools in a line below that scrolls sideways. */
+  .tk-pb__bar { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
+  .tk-pb__bar-side--end { grid-column: 2; grid-row: 1; }
+  .tk-pb__bar-mid { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; flex-wrap: wrap; }
+  .tk-pb__bar-mid:empty { display: none; }
+  .tk-pb__bar [data-testid="filter"] { height: 44px; padding: 0 var(--space-3); }
+  .tk-pb__bar { align-items: start; }
+  .tk-pb__bar-side:first-child { flex-wrap: wrap; }
+  .tk-pb__title { flex: 1 0 100%; font-size: 20px; line-height: 44px; }
+
+  /* Dialogs come up from below and use the whole width. */
+  .tk-overlay { padding: 0; place-items: end stretch; }
+  .tk-modal { max-width: none; max-height: 92dvh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .tk-modal__head { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+  .tk-modal__foot { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); }
+  .tk-modal__foot .tk-btn { flex: 1 1 auto; min-height: 44px; }
+
+  /* Fingers, not a mouse pointer. */
+  .tk-btn, .tk-input, .tk-select, select.tk-input { min-height: 44px; }
+  .tk-btn--icon { min-width: 44px; }
+  .tk-input, .tk-select, textarea, select { font-size: 16px; }
+  .tk-h { font-size: 22px; line-height: 28px; }
+
+  /* A table of few columns becomes a list of cards. */
+  .tk-table--cards thead { display: none; }
+  .tk-table--cards, .tk-table--cards tbody { display: block; }
+  .tk-table--cards tr { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-3); border-top: 1px solid var(--line); }
+  .tk-table--cards tr:first-child { border-top: 0; }
+  .tk-table--cards td { height: auto; padding: 0; border: 0; white-space: normal; font-size: 13px; color: var(--ink-muted); }
+  .tk-table--cards td.num { font-family: inherit; text-align: left; }
+  .tk-table--cards td:first-child { flex: 0 0 100%; font-size: 16px; line-height: 24px; color: var(--ink); }
+  .tk-table--cards td:first-child a { display: block; padding: var(--space-1) 0; }
+  .tk-table--cards td[data-label]::before { content: attr(data-label) ": "; }
+
+  .tk-pbwrap--fill { height: 100%; }
+  .tk-panel { inset: calc(52px + env(safe-area-inset-top, 0px)) 0 var(--tabs-h, 58px) 0; width: auto; }
+}
+
+/* Gantt and table in the look of the plan board (Release 1.2): levels in slate, quiet fields */
+.tk-plan, .tk-table--plan { --slate: color-mix(in srgb, var(--ink) 68%, var(--info)); }
+.tk-plan__row--level-0, .tk-plan__lane--level-0, .tk-table--plan tr.tk-table__level--0 td { background: color-mix(in srgb, var(--slate) 62%, var(--surface)); color: var(--surface); }
+.tk-plan__row--level-1, .tk-plan__lane--level-1, .tk-table--plan tr.tk-table__level--1 td { background: color-mix(in srgb, var(--slate) 30%, var(--surface)); color: var(--ink); }
+.tk-plan__row--level-2, .tk-plan__lane--level-2, .tk-table--plan tr.tk-table__level--2 td { background: color-mix(in srgb, var(--slate) 15%, var(--surface)); color: var(--ink); }
+.tk-plan__row--level-0:hover { background: color-mix(in srgb, var(--slate) 70%, var(--surface)); }
+.tk-plan__row--level-1:hover { background: color-mix(in srgb, var(--slate) 36%, var(--surface)); }
+.tk-plan__row--level-2:hover { background: color-mix(in srgb, var(--slate) 20%, var(--surface)); }
+.tk-plan__row--level-0 :is(.tk-mono, .tk-muted, .tk-btn, input), .tk-table--plan tr.tk-table__level--0 :is(.tk-mono, .tk-muted, .tk-btn, .tk-input) { color: inherit; }
+.tk-plan__row--level-0 input.tk-plan__cell:focus, .tk-table--plan tr.tk-table__level--0 .tk-input:focus { color: var(--ink); }
+.tk-table--plan .tk-input { border-color: transparent; background: transparent; box-shadow: none; }
+.tk-table--plan tr:hover .tk-input { border-color: var(--line-strong); }
+.tk-table--plan .tk-input:focus { border-color: var(--brand); background: var(--surface); }
+.tk-table--plan tr.tk-table__level td { font-weight: 600; }
+.tk-table--plan tr.tk-table__level .tk-input { font-weight: 600; }
+.tk-table--plan tr.tk-table__level--0:hover .tk-input { border-color: color-mix(in srgb, var(--surface) 50%, transparent); }

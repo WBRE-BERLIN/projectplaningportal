@@ -272,7 +272,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
               const isGroup = task.kind === 'group';
               const dates = computed.tasks[task.id];
               return (
-                <div key={task.id} className={'tk-plan__row' + (isGroup ? ' tk-plan__row--group' : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS, overflow: 'hidden', columnGap: narrow ? 0 : undefined }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                <div key={task.id} className={'tk-plan__row' + (isGroup ? ` tk-plan__row--group tk-plan__row--level-${Math.min(row.depth, 2)}` : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS, overflow: 'hidden', columnGap: narrow ? 0 : undefined }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
                   <span className="tk-gantt__name" style={{ ['--c' as string]: trade ? `var(--trade-${trade.color})` : undefined, paddingLeft: `calc(${row.depth} * var(--space-4))` }} title={task.name}>
                     {isGroup ? (
                       <button
@@ -319,7 +319,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
             <div ref={area} style={{ position: 'relative', height }}>
               <Backdrop calendar={calendar} timeline={timeline} />
               {rows.map((row) => (
-                <div key={row.task.id} className={'tk-plan__lane' + (row.task.kind === 'group' ? ' tk-plan__lane--group' : '')} style={{ height: ROW }} aria-selected={selected === row.task.id} />
+                <div key={row.task.id} className={'tk-plan__lane' + (row.task.kind === 'group' ? ` tk-plan__lane--group tk-plan__lane--level-${Math.min(row.depth, 2)}` : '')} style={{ height: ROW }} aria-selected={selected === row.task.id} />
               ))}
               <svg className="tk-gantt__links" width={width} height={height} aria-hidden="true">
                 {dependencies.map((dependency) => {

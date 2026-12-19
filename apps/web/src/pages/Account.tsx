@@ -1,14 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, ApiError, type Session } from '../api';
+import { api, ApiError, offline, type Session } from '../api';
+import { OrgSwitcher, useLogout, useOffline } from '../components/Shell';
 import { ErrorMessage, Icon, MicrosoftButton, MicrosoftMark } from '../components/ui';
 import { errorText, t } from '../i18n/de';
+import { install, installOffered, isInstalled, subscribeInstall } from '../lib/install';
+import { release } from '../release';
 
 export function Account({ session }: { session: Session }) {
   const [params] = useSearchParams();
   const { user } = session;
   const client = useQueryClient();
+  const { logout, element: logoutElement } = useLogout();
   const [error, setError] = useState<string | null>(null);
   const notify = useMutation({
     mutationFn: async (notify_by_email: boolean) => {
@@ -57,6 +61,21 @@ export function Account({ session }: { session: Session }) {
           </div>
         )}
       </div>
+      <AppCard />
+      <div className="tk-card tk-stack tk-only-phone">
+        <div className="tk-overline">{t.app.organization}</div>
+        <OrgSwitcher session={session} />
+        <div className="tk-row tk-row--between">
+          <span className="tk-caption">
+            Takto {release.version} · {release.codename}
+          </span>
+          <button className="tk-btn" onClick={logout}>
+            <Icon name="logout" />
+            {t.nav.logout}
+          </button>
+        </div>
+        {logoutElement}
+      </div>
       <div className="tk-card tk-stack">
         <div className="tk-overline">{t.notifications.title}</div>
         <label className="tk-switch">
@@ -76,6 +95,44 @@ export function Account({ session }: { session: Session }) {
         <span className="tk-hint">{t.notifications.emailHint}</span>
         <ErrorMessage>{error}</ErrorMessage>
       </div>
+    </div>
+  );
+}
+
+/** Installing the app and what it does without a connection. */
+function AppCard() {
+  const offered = useSyncExternalStore(subscribeInstall, installOffered);
+  const state = useOffline();
+  return (
+    <div className="tk-card tk-stack" data-testid="app-card">
+      <div className="tk-overline">{t.app.title}</div>
+      {isInstalled() ? (
+        <span className="tk-badge tk-badge--ok" style={{ alignSelf: 'flex-start' }}>
+          <Icon name="check" />
+          {t.app.installed}
+        </span>
+      ) : offered ? (
+        <button className="tk-btn tk-btn--primary" style={{ alignSelf: 'flex-start' }} onClick={() => void install()}>
+          <Icon name="download" />
+          {t.app.install}
+        </button>
+      ) : (
+        <span className="tk-hint">{t.app.installHint}</span>
+      )}
+      <span className="tk-hint">{t.app.offlineHint}</span>
+      {state.pending > 0 && (
+        <div className="tk-row tk-row--between">
+          <span className="tk-badge tk-badge--warn">
+            <Icon name="clock" />
+            {t.offline.pending(state.pending)}
+          </span>
+          {!state.offline && (
+            <button className="tk-btn" disabled={state.sending} onClick={() => void offline.flush()}>
+              {t.offline.sendNow}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

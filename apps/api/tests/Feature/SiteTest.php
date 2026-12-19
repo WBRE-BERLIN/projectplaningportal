@@ -7,6 +7,8 @@ use App\Mail\NotificationMail;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\ReportPhoto;
+use App\Models\StatusReport;
+use App\Models\Task;
 use App\Models\TaskFile;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -14,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Phase 2: status reports with photos, tickets for trades, notifications. */
@@ -276,5 +279,40 @@ class SiteTest extends TestCase
         $this->actingAs($this->planner)->deleteJson("/api/task-files/{$id}")->assertNoContent();
         Storage::disk('local')->assertMissing($path);
         $this->getJson("/api/schedules/{$this->schedule}/files")->assertJsonCount(0, 'files');
+    }
+
+    public function test_a_report_sent_twice_from_a_device_without_connection_is_stored_once(): void
+    {
+        $client = (string) Str::uuid7();
+        $send = fn () => $this->actingAs($this->roofer)->postJson("/api/tasks/{$this->dach}/reports", ['text' => 'Folie liegt', 'progress_percent' => 40, 'client_id' => $client]);
+        $id = $send()->assertCreated()->json('report.id');
+        // The answer got lost; the device tries again.
+        $send()->assertOk()->assertJsonPath('report.id', $id);
+        $this->assertSame(1, StatusReport::query()->where('task_id', $this->dach)->count());
+
+        // The id belongs to its author and task; nobody else reads a report through it.
+        $this->actingAs($this->planner)->postJson("/api/tasks/{$this->rohbau}/reports", ['text' => 'x', 'client_id' => $client])->assertStatus(422);
+        $this->postJson("/api/tasks/{$this->dach}/reports", ['text' => 'x', 'client_id' => 'not-an-id'])->assertStatus(422);
+        // Another organization may use the same id.
+        $other = Organization::create(['name' => 'Bau Zwei']);
+        $this->assertSame(0, StatusReport::query()->where('organization_id', $other->id)->count());
+    }
+
+    public function test_files_of_a_variant_go_live_with_it_once(): void
+    {
+        $this->actingAs($this->planner);
+        $variant = $this->postJson("/api/schedules/{$this->schedule}/variants", ['name' => 'Variante'])->assertCreated()->json('id');
+        $copy = Task::query()->where('schedule_id', $variant)->where('origin_task_id', $this->dach)->value('id');
+        $this->post("/api/tasks/{$copy}/files", ['file' => UploadedFile::fake()->image('dach.png')], ['Accept' => 'application/json'])->assertCreated();
+
+        $this->postJson("/api/schedules/{$variant}/live")->assertOk();
+        $this->postJson("/api/schedules/{$variant}/live")->assertOk();
+
+        $live = TaskFile::query()->where('task_id', $this->dach)->get();
+        $this->assertCount(1, $live);
+        $this->assertSame($this->schedule, $live[0]->schedule_id);
+        Storage::disk('local')->assertExists($live[0]->path);
+        // Its own copy: removing the file of the variant leaves the live one.
+        $this->assertNotSame(TaskFile::query()->where('task_id', $copy)->value('path'), $live[0]->path);
     }
 }

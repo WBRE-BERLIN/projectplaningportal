@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAsk } from '../components/Ask';
 import { useState, type FormEvent } from 'react';
-import { api, ApiError, type Project, type Session, type Ticket, type TicketKind, type TicketStatus, type Trade } from '../api';
+import { api, ApiError, setTicketStatus, type Project, type Session, type Ticket, type TicketKind, type TicketStatus, type Trade } from '../api';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { isOverdue } from '../lib/site';
@@ -102,7 +102,7 @@ export function TicketsView({ project }: { project: Project; session: Session })
                     {access.can_set_status && (
                       <div className="tk-row" style={{ flexWrap: 'wrap' }}>
                         {column > 0 && (
-                          <button className="tk-btn" disabled={run.isPending} onClick={() => run.mutate(() => api('PATCH', `/tickets/${ticket.id}`, { status: STATUSES[column - 1] }))}>
+                          <button className="tk-btn" disabled={run.isPending} onClick={() => run.mutate(() => setTicketStatus(project.id, ticket.id, STATUSES[column - 1]))}>
                             <Icon name="left" />
                             {t.tickets.statuses[STATUSES[column - 1]]}
                           </button>
@@ -112,7 +112,7 @@ export function TicketsView({ project }: { project: Project; session: Session })
                             className={'tk-btn' + (column === 1 ? ' tk-btn--primary' : '')}
                             disabled={run.isPending}
                             aria-label={t.tickets.moveTo(t.tickets.statuses[STATUSES[column + 1]])}
-                            onClick={() => run.mutate(() => api('PATCH', `/tickets/${ticket.id}`, { status: STATUSES[column + 1] }))}
+                            onClick={() => run.mutate(() => setTicketStatus(project.id, ticket.id, STATUSES[column + 1]))}
                           >
                             {t.tickets.statuses[STATUSES[column + 1]]}
                             <Icon name="right" />
