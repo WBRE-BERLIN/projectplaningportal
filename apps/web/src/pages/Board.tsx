@@ -1,7 +1,7 @@
 import { formatDay, parseDay, weekday } from '@takto/scheduling';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { api, type Dependency, type DependencyType, type NewEntry, type NewLink, type Task } from '../api';
+import { allows, api, type Dependency, type DependencyType, type NewEntry, type NewLink, type Task } from '../api';
 import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
@@ -1303,7 +1303,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
               task={panelTask}
               draft={draft}
               editing={editing}
-              canEdit={canEdit}
+              canEdit={canEdit || (!!panelTask && panelTask.kind !== 'group' && allows(data.access, panelTask.kind === 'milestone' ? 'milestones.edit' : 'tasks.edit', panelTask))}
               busy={busy}
               error={error}
               reportCount={panelTask ? (counts[panelTask.id] ?? 0) : 0}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\TaskKind;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
+use App\Models\ProjectTeam;
 use App\Models\Schedule;
 use App\Models\ScheduleVersion;
 use App\Models\Task;
@@ -12,6 +13,7 @@ use App\Models\TaskFile;
 use App\Support\PlanState;
 use App\Support\PlanWriter;
 use App\Support\ProgressRollup;
+use App\Support\ProjectRights;
 use App\Support\ScheduleCalculator;
 use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
@@ -39,7 +41,7 @@ class PlanController extends Controller
      */
     public function createMany(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
         $data = $request->validate([
             'tasks' => ['required', 'array', 'min:1', 'max:'.self::MAX_ENTRIES],
             'tasks.*.ref' => ['required', 'string', 'max:64'],
@@ -51,6 +53,7 @@ class PlanController extends Controller
             'tasks.*.is_contractual' => ['sometimes', 'boolean'],
             'tasks.*.is_waiting' => ['sometimes', 'boolean'],
             'tasks.*.trade_id' => ['sometimes', 'nullable', 'uuid'],
+            'tasks.*.team_id' => ['sometimes', 'nullable', 'uuid'],
             'tasks.*.color' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:8'],
             'tasks.*.workers' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999'],
             'tasks.*.steps' => ['sometimes', 'array', 'max:50'],
@@ -63,8 +66,38 @@ class PlanController extends Controller
             'dependencies.*.lag_days' => ['sometimes', 'integer', 'min:-999', 'max:999'],
         ]);
 
-        [$created, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data) {
-            $created = $this->writer->insert($schedule, $data['tasks'], $data['dependencies'] ?? []);
+        $kinds = array_column($data['tasks'], 'kind');
+        $rights->require(in_array('milestone', $kinds, true) ? 'milestones.edit' : 'tasks.create');
+        if (array_diff($kinds, ['milestone']) !== []) {
+            $rights->require('tasks.create');
+        }
+        if (($data['dependencies'] ?? []) !== []) {
+            $rights->require('dependencies.edit');
+        }
+        $extra = [];
+        $teams = array_values(array_unique(array_filter(array_column($data['tasks'], 'team_id'))));
+        abort_unless(ProjectTeam::query()->where('project_id', $schedule->project_id)->whereIn('id', $teams)->count() === count($teams), 422, 'invalid_team');
+        if ($rights->ownOnly) {
+            // A team's guest creates in the team's trades, for the team, and links into what is theirs.
+            $refs = array_flip(array_column($data['tasks'], 'ref'));
+            $existing = $schedule->tasks()->get()->keyBy('id');
+            foreach ($data['tasks'] as $row) {
+                abort_if($row['kind'] === 'group' || ($row['is_contractual'] ?? false), 403, 'not_allowed');
+                abort_if(($row['trade_id'] ?? null) !== null && ! in_array($row['trade_id'], $rights->tradeIds, true), 403, 'not_allowed');
+                $parent = $row['parent'] === null || isset($refs[$row['parent']]) ? null : $existing->get($row['parent']);
+                abort_if($row['parent'] !== null && ! isset($refs[$row['parent']]) && ($parent === null || ! $rights->sees($parent)), 422, 'invalid_parent');
+            }
+            foreach ($data['dependencies'] ?? [] as $link) {
+                foreach (['predecessor', 'successor'] as $end) {
+                    $task = isset($refs[$link[$end]]) ? null : $existing->get($link[$end]);
+                    abort_if(! isset($refs[$link[$end]]) && ($task === null || ! $rights->sees($task) || ($end === 'successor' && ! $rights->owns($task))), 403, 'not_allowed');
+                }
+            }
+            $extra = ['team_id' => $rights->teamId];
+        }
+
+        [$created, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data, $extra) {
+            $created = $this->writer->insert($schedule, $data['tasks'], $data['dependencies'] ?? [], $extra);
 
             return ['tasks.created', ['ids' => array_values($created)], $created];
         });
@@ -75,8 +108,9 @@ class PlanController extends Controller
     /** Deletes several entries; groups take everything below them along. */
     public function deleteMany(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ENTRIES], 'ids.*' => ['uuid']]);
+        $this->mayChangeAll($rights, $schedule->tasks()->whereIn('id', $data['ids'])->get());
 
         [$ids, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data) {
             $children = $schedule->tasks()->get(['id', 'parent_id'])->groupBy('parent_id');
@@ -104,8 +138,9 @@ class PlanController extends Controller
     /** Brings deleted entries back, with the links that went with them (undo of a delete). */
     public function restoreMany(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:5000'], 'ids.*' => ['uuid']]);
+        $this->mayChangeAll($rights, Task::onlyTrashed()->where('schedule_id', $schedule->id)->whereIn('id', $data['ids'])->get());
 
         [, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data) {
             $ids = Task::onlyTrashed()->where('schedule_id', $schedule->id)->whereIn('id', $data['ids'])->pluck('id')->all();
@@ -129,10 +164,24 @@ class PlanController extends Controller
         return response()->json(['version' => $version]);
     }
 
+    /**
+     * Several entries at once need the right for each of them; a team's guest changes own entries only, never a group.
+     *
+     * @param  iterable<int, Task>  $tasks
+     */
+    private function mayChangeAll(ProjectRights $rights, iterable $tasks): void
+    {
+        foreach ($tasks as $task) {
+            abort_if($rights->ownOnly && $task->kind === TaskKind::Group, 403, 'not_allowed');
+            $rights->require(ProjectRights::editRight($task->kind), $task);
+        }
+    }
+
     /** Removes the links between the named entries; for a single entry, all of its links. */
     public function unlink(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
+        $rights->requireWhole('dependencies.edit');
         $data = $request->validate(['task_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ENTRIES], 'task_ids.*' => ['uuid']]);
 
         [$removed, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data) {
@@ -151,7 +200,8 @@ class PlanController extends Controller
 
     public function versions(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->membership($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
+        $rights->requireWhole('tasks.view');
         $versions = ScheduleVersion::query()->where('schedule_id', $schedule->id)->with('user')
             ->orderByDesc('created_at')->orderByDesc('id')->limit(300)->get(['id', 'name', 'is_auto', 'user_id', 'task_count', 'created_at']);
 
@@ -160,7 +210,8 @@ class PlanController extends Controller
 
     public function saveVersion(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
+        $rights->requireWhole('versions');
         $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
         $version = $this->states->save($schedule, $request->user(), $data['name'], false);
 
@@ -314,9 +365,11 @@ class PlanController extends Controller
     /** @return array{0: ScheduleVersion, 1: Schedule} */
     private function findVersion(Request $request, string $id, bool $change): array
     {
-        $membership = $change ? $this->requireEditor($request) : $this->membership($request);
-        $version = ScheduleVersion::query()->where('organization_id', $membership->organization_id)->findOrFail($id);
+        $version = ScheduleVersion::query()->where('organization_id', $this->membership($request)->organization_id)->findOrFail($id);
+        [$schedule, $rights] = $this->scheduleFor($request, $version->schedule_id);
+        // Saved states show the whole plan as it was.
+        $rights->requireWhole($change ? 'versions' : 'tasks.view');
 
-        return [$version, $this->findSchedule($membership, $version->schedule_id)];
+        return [$version, $schedule];
     }
 }

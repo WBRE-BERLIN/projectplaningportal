@@ -27,7 +27,7 @@ export function SiteList({ scheduleId, userId }: { scheduleId: string; userId: s
   if (!data) return schedule.isError ? <ErrorMessage>{t.errors.unknown}</ErrorMessage> : <p className="tk-muted">{t.common.loading}</p>;
 
   const mine = data.tasks.filter((task) => mayReport(data, task));
-  const everything = data.access.progress.scope === 'none';
+  const everything = mine.length === 0 && !data.access.own_only;
   // Who may report on nothing still reads the list.
   const shown = everything ? data.tasks.filter((task) => task.kind !== 'group') : mine;
   const groups = siteGroups(shown, data.computed.tasks, today());

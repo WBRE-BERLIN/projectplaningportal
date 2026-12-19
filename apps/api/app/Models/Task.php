@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'progress_percent', 'origin_task_id', 'color', 'is_end', 'workers', 'steps', 'sequence_id', 'sequence_item_id', 'sequence_instance_id', 'sequence_overrides'])]
+#[Fillable(['organization_id', 'schedule_id', 'parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'progress_percent', 'origin_task_id', 'color', 'is_end', 'workers', 'steps', 'sequence_id', 'sequence_item_id', 'sequence_instance_id', 'sequence_overrides', 'team_id'])]
 class Task extends Model
 {
     use HasUuids, SoftDeletes;
@@ -27,6 +27,7 @@ class Task extends Model
             'is_contractual' => $this->is_contractual,
             'is_waiting' => (bool) $this->is_waiting,
             'trade_id' => $this->trade_id,
+            'team_id' => $this->team_id,
             'progress_percent' => $this->progress_percent,
             'color' => $this->color,
             'is_end' => (bool) $this->is_end,

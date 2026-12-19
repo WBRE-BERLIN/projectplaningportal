@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAsk } from '../components/Ask';
-import { api, type ScheduleData, type Task, type Trade } from '../api';
+import { allows, api, type ScheduleData, type Task, type Trade } from '../api';
 import { Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { isFiltering, NO_FILTER, type TaskFilter } from '../lib/taskTree';
@@ -168,7 +168,6 @@ export function BaselineBar({ schedule, onSelect, run }: { schedule: ScheduleDat
 }
 
 /** Whether the signed-in member may report progress on this task. */
-export function mayReport(schedule: ScheduleData, task: { kind: string; trade_id: string | null }): boolean {
-  const { scope, trade_id } = schedule.access.progress;
-  return task.kind !== 'group' && (scope === 'all' || (scope === 'trade' && task.trade_id === trade_id));
+export function mayReport(schedule: ScheduleData, task: { kind: string; trade_id: string | null; team_id?: string | null }): boolean {
+  return task.kind !== 'group' && allows(schedule.access, task.kind === 'milestone' ? 'milestones.report' : 'tasks.report', task);
 }

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\Role;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
-use App\Models\Membership;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
@@ -30,21 +29,24 @@ class TicketController extends Controller
     {
         $membership = $this->membership($request);
         $project = $this->findProject($membership, $projectId);
-        $onlyTrade = $this->projectAccess($membership, $project->id)?->trade_id;
+        $rights = $this->rights($membership, $project->id);
         $tickets = Ticket::query()->where('project_id', $project->id)
-            ->when($onlyTrade !== null, fn ($query) => $query->where('trade_id', $onlyTrade))
+            // A team gets the tickets of its trades.
+            ->when($rights->ownOnly, fn ($query) => $query->whereIn('trade_id', $rights->tradeIds))
             ->orderBy('created_at')->orderBy('id')->get();
+        $any = $rights->can('tickets.manage') || $rights->can('tickets.report') || $rights->can('tasks.view');
 
         return response()->json([
-            'tickets' => $tickets->map(fn (Ticket $ticket) => $ticket->toApi()),
-            'access' => ['can_edit' => $membership->role->canEditTasks(), 'can_set_status' => $this->maySetStatus($membership)],
+            'tickets' => $any ? $tickets->map(fn (Ticket $ticket) => $ticket->toApi()) : [],
+            'access' => ['can_edit' => $rights->can('tickets.manage') && ! $rights->ownOnly, 'can_set_status' => $rights->can('tickets.manage') || $rights->can('tickets.report')],
         ]);
     }
 
     public function store(Request $request, string $projectId): JsonResponse
     {
-        $membership = $this->requireEditor($request);
+        $membership = $this->membership($request);
         $project = $this->findProject($membership, $projectId);
+        $this->rights($membership, $project->id)->requireWhole('tickets.manage');
         $data = $request->validate(['kind' => ['required', Rule::in(Ticket::KINDS)], 'title' => ['required', 'string', 'max:255'], ...$this->rules()]);
         $this->checkReferences($project, $data);
 
@@ -64,15 +66,15 @@ class TicketController extends Controller
         $membership = $this->membership($request);
         $ticket = Ticket::query()->where('organization_id', $membership->organization_id)->findOrFail($id);
         $project = $this->findProject($membership, $ticket->project_id);
-        $onlyTrade = $this->projectAccess($membership, $project->id)?->trade_id;
-        abort_if($onlyTrade !== null && $ticket->trade_id !== $onlyTrade, 404);
+        $rights = $this->rights($membership, $project->id);
+        abort_if($rights->ownOnly && ! in_array($ticket->trade_id, $rights->tradeIds, true), 404);
 
         $status = ['status' => ['sometimes', Rule::in(Ticket::STATUSES)]];
-        if ($membership->role->canEditTasks()) {
+        if ($rights->can('tickets.manage') && ! $rights->ownOnly) {
             $data = $request->validate(['kind' => ['sometimes', Rule::in(Ticket::KINDS)], 'title' => ['sometimes', 'string', 'max:255'], ...$this->rules(), ...$status]);
             $this->checkReferences($project, $data);
         } else {
-            abort_unless($this->maySetStatus($membership), 403, 'editor_required');
+            abort_unless($rights->can('tickets.manage') || $rights->can('tickets.report'), 403, 'editor_required');
             $data = $request->validate($status);
         }
 
@@ -100,17 +102,12 @@ class TicketController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $membership = $this->requireEditor($request);
+        $membership = $this->membership($request);
         $ticket = Ticket::query()->where('organization_id', $membership->organization_id)->findOrFail($id);
-        $this->findProject($membership, $ticket->project_id);
+        $this->rights($membership, $this->findProject($membership, $ticket->project_id)->id)->requireWhole('tickets.manage');
         $ticket->delete();
 
         return response()->json(null, 204);
-    }
-
-    private function maySetStatus(Membership $membership): bool
-    {
-        return $membership->role->canEditTasks() || ($membership->is_external && $membership->role === Role::Trade);
     }
 
     /** @return array<string, array<int, mixed>> */

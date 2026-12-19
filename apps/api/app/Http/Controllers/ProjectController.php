@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
 use App\Models\Project;
-use App\Models\ProjectAccess;
 use App\Models\Task;
 use App\Scheduling\Holidays;
 use App\Support\ScheduleChanges;
@@ -25,10 +24,8 @@ class ProjectController extends Controller
         $membership = $this->membership($request);
 
         return response()->json([
-            'projects' => Project::query()->where('organization_id', $membership->organization_id)
-                // External members see the projects shared with them.
-                ->when($membership->is_external, fn ($query) => $query->whereIn('id', ProjectAccess::query()->where('membership_id', $membership->id)->select('project_id')))
-                ->with(['schedules', 'closures'])->orderBy('name')->get()->map($this->present(...)),
+            'projects' => $this->visibleProjects($membership)
+                ->with(['schedules' => fn ($query) => $query->when($membership->is_external, fn ($q) => $q->whereNull('variant_of')), 'closures'])->orderBy('name')->get()->map($this->present(...)),
         ]);
     }
 
@@ -52,7 +49,10 @@ class ProjectController extends Controller
     {
         $membership = $this->membership($request);
 
-        return response()->json($this->present($this->findProject($membership, $id)->load('schedules')));
+        $project = $this->findProject($membership, $id);
+
+        // With what the member may do here, so the client offers the right views before a plan is loaded.
+        return response()->json(['access' => $this->rights($membership, $project->id)->toApi($membership)] + $this->present($project->load(['schedules' => fn ($query) => $query->when($membership->is_external, fn ($q) => $q->whereNull('variant_of'))])));
     }
 
     public function update(Request $request, string $id): JsonResponse

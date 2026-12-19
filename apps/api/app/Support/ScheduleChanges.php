@@ -21,18 +21,20 @@ class ScheduleChanges
      *
      * @param  Closure(Schedule): array{0: string, 1: array<string, mixed>, 2: T}  $change
      *                                                                                      returns event type, event payload and the result
+     * @param  bool  $movesDates  false for a change that cannot move a date (progress, a report, a
+     *                            file): the plan is then not calculated to look for late contractual dates
      * @return array{0: T, 1: int} the result and the schedule's new version
      */
-    public function apply(Schedule $schedule, ?User $user, Closure $change): array
+    public function apply(Schedule $schedule, ?User $user, Closure $change, bool $movesDates = true): array
     {
         $newlyLate = [];
-        $done = DB::transaction(function () use ($schedule, $user, $change, &$newlyLate) {
+        $done = DB::transaction(function () use ($schedule, $user, $change, $movesDates, &$newlyLate) {
             $locked = Schedule::query()->whereKey($schedule->id)->lockForUpdate()->firstOrFail();
             // The state before the first change of every quarter of an hour stays to go back to.
             $this->states->saveIfDue($locked, $user);
-            $lateBefore = $this->lateDeadlines($locked);
+            $lateBefore = $movesDates ? $this->lateDeadlines($locked) : [];
             [$type, $payload, $result] = $change($locked);
-            $newlyLate = array_diff_key($this->lateDeadlines($locked), $lateBefore);
+            $newlyLate = $movesDates ? array_diff_key($this->lateDeadlines($locked), $lateBefore) : [];
 
             $locked->version++;
             $locked->save();

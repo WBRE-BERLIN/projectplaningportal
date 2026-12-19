@@ -6,10 +6,10 @@ use App\Enums\Role;
 use App\Mail\NotificationMail;
 use App\Models\Membership;
 use App\Models\Project;
-use App\Models\ProjectAccess;
 use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -27,18 +27,17 @@ class Notifier
     }
 
     /**
-     * @return Collection<int, User> the external members with the role "trade" this project is shared
-     *                               with for the given trade (or for every trade)
+     * @return Collection<int, User> the members of the team that has this trade in the project
      */
     public function tradeMembers(Project $project, ?string $tradeId): Collection
     {
         if ($tradeId === null) {
             return collect();
         }
-        $shares = ProjectAccess::query()->where('project_id', $project->id)
-            ->where(fn ($query) => $query->whereNull('trade_id')->orWhere('trade_id', $tradeId))->pluck('membership_id');
+        $team = DB::table('project_team_trades')->where('project_id', $project->id)->where('trade_id', $tradeId)->value('team_id');
+        $members = $team === null ? [] : DB::table('project_team_members')->where('team_id', $team)->pluck('membership_id');
 
-        return Membership::query()->whereIn('id', $shares)->where('is_external', true)->where('role', Role::Trade)
+        return Membership::query()->whereIn('id', $members)
             ->with('user')->get()->map->user->filter()->values();
     }
 

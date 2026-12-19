@@ -179,6 +179,8 @@ export type Project = {
   start_date: string;
   /** `variant_of`: the live schedule this one is a variant (draft) of. */
   schedules: { id: string; name: string; variant_of: string | null; description: string | null }[];
+  /** Only when one project is loaded: what the person may do in it. */
+  access?: ProjectAccess;
 } & ProjectCalendar;
 
 export interface Closure {
@@ -226,6 +228,8 @@ export interface Task {
   is_waiting: boolean;
   /** Groups have none. */
   trade_id: string | null;
+  /** The team the task is given to by hand. Without one: the team of its trade. */
+  team_id?: string | null;
   /** 0–100 as reported. Groups: see `ScheduleData.progress`. */
   progress_percent: number;
   /** Milestones: a colour of their own, 1 to 8. */
@@ -286,7 +290,9 @@ export interface ScheduleData {
   /** Comparison with one baseline (the one asked for, else the newest). Null: there is none. */
   baseline: (BaselineInfo & { finish_variance_days: number | null; tasks: Record<string, BaselineTask | undefined> }) | null;
   /** What the signed-in member may do in this schedule. */
-  access: { can_plan: boolean; can_edit: boolean; progress: { scope: 'all' | 'trade' | 'none'; trade_id: string | null } };
+  access: ProjectAccess;
+  /** The teams of the project: who has which trades. */
+  teams: { id: string; name: string; trade_ids: string[] }[];
   computed: { ok: boolean; errors: { code: string }[]; project_finish: string | null; tasks: Record<string, ComputedTask> };
 }
 
@@ -305,14 +311,35 @@ export interface BaselineTask {
   finish_variance_days: number | null;
 }
 
-/** An external member in the sharing dialog of a project. */
-export interface ProjectShare {
-  membership_id: string;
-  name: string;
-  email: string;
-  role: Role;
-  has_access: boolean;
-  trade_id: string | null;
+/**
+ * What the signed-in person may do in one project. Members of the organization act on all of it;
+ * a guest in a team (`own_only`) on the team's own tasks. The server checks all of this again.
+ */
+export interface ProjectAccess {
+  can_plan: boolean;
+  guest: boolean;
+  rights: string[];
+  own_only: boolean;
+  team_id: string | null;
+  trade_ids: string[];
+  /** False: the team gets nothing of the plan but its own tasks. */
+  whole_plan: boolean;
+}
+
+/** Is this entry one the person acts on? For a team's guest: given to the team, or of its trades and given to nobody. */
+export function ownsTask(access: ProjectAccess, task: { team_id?: string | null; trade_id: string | null }): boolean {
+  if (!access.own_only) return true;
+  return task.team_id ? task.team_id === access.team_id : task.trade_id !== null && access.trade_ids.includes(task.trade_id);
+}
+
+/** May the person do this, on this entry if one is named? */
+export function allows(access: ProjectAccess, right: string, task?: { team_id?: string | null; trade_id: string | null }): boolean {
+  return access.rights.includes(right) && (task === undefined || ownsTask(access, task));
+}
+
+/** Changing the plan as a whole (drag, create anywhere, delete): for those who edit all of the project. */
+export function editsPlan(access: ProjectAccess): boolean {
+  return !access.own_only && access.rights.includes('tasks.edit');
 }
 
 /** Sends a form with files (multipart) to the API; errors as in `api`. */
@@ -432,6 +459,7 @@ export interface Sequence {
 
 /** One entry of a bulk create: `ref` names it for parents and links of the same request. */
 export interface NewEntry {
+  team_id?: string | null;
   ref: string;
   /** A ref of this request, the id of an existing group, or null for the top level. */
   parent: string | null;

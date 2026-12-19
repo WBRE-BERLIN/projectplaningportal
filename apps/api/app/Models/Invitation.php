@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['organization_id', 'email', 'role', 'is_external', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at'])]
+#[Fillable(['organization_id', 'email', 'role', 'is_external', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at', 'placement'])]
 #[Hidden(['token_hash'])]
 class Invitation extends Model
 {
@@ -46,6 +46,7 @@ class Invitation extends Model
     {
         return [
             'role' => Role::class,
+            'placement' => 'array',
             'is_external' => 'boolean',
             'expires_at' => 'datetime',
             'accepted_at' => 'datetime',

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAsk } from '../components/Ask';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, setBaseVersion, type ComputedTask, type ScheduleData, type Task, type TaskKind, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
@@ -23,6 +23,8 @@ function KindMark({ kind, contractual }: { kind: TaskKind; contractual: boolean 
     </span>
   );
 }
+
+const ROWS_AT_ONCE = 150;
 
 export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBaseline }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void }) {
   const ask = useAsk();
@@ -55,6 +57,23 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
     },
   });
 
+  // A long plan is drawn piece by piece: the next rows come when the end of the list is near.
+  const [limit, setLimit] = useState(ROWS_AT_ONCE);
+  const more = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    const node = more.current;
+    if (!node) return;
+    const watch = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setLimit((now) => now + ROWS_AT_ONCE), { rootMargin: '800px' });
+    watch.observe(node);
+    return () => watch.disconnect();
+  });
+  const links = schedule.data?.dependencies;
+  const predecessorsOf = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof links>>();
+    for (const d of links ?? []) map.set(d.successor_id, [...(map.get(d.successor_id) ?? []), d]);
+    return map;
+  }, [links]);
+
   if (schedule.isPending) return <p className="tk-muted">{t.common.loading}</p>;
   if (schedule.isError) return <ErrorMessage>{errorText(schedule.error instanceof ApiError ? schedule.error.code : 'unknown')}</ErrorMessage>;
 
@@ -63,6 +82,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
   // A filter shows its matches even inside collapsed groups.
   const visible = filterTasks(tasks, computed.tasks, filter);
   const rows = buildRows(tasks, visible ? new Set() : collapsed, visible);
+  const hasMore = rows.length > limit;
   const numbers = new Map(buildRows(tasks).map((row) => [row.task.id, row.number]));
   const linkingTask = tasks.find((task) => task.id === linking) ?? null;
   const selectedTask = tasks.find((task) => task.id === selected) ?? null;
@@ -183,15 +203,14 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
                 </td>
               </tr>
             )}
-            {rows.map((row) => {
+            {rows.slice(0, limit).map((row) => {
               const { task } = row;
               const targets = moveTargets(row, tasks);
               const isGroup = task.kind === 'group';
               const label = `${row.number} ${task.name}`;
               const dates = computed.tasks[task.id] as ComputedTask | undefined;
               const trade = trades.find((option) => option.id === task.trade_id);
-              const predecessors = dependencies
-                .filter((d) => d.successor_id === task.id)
+              const predecessors = (predecessorsOf.get(task.id) ?? [])
                 .map((d) => `${numbers.get(d.predecessor_id) ?? '?'} ${t.dependencies.types[d.type]}${d.lag_days !== 0 ? ' ' + t.dependencies.lagText(d.lag_days) : ''}`)
                 .join(', ');
               return (
@@ -442,6 +461,13 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
                 </tr>
               );
             })}
+            {hasMore && (
+              <tr ref={more} data-testid="table-more">
+                <td colSpan={(canEdit ? 10 : 9) + (baseline ? 1 : 0)} className="tk-muted">
+                  {t.schedule.moreRows(rows.length - limit)}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

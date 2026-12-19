@@ -6,6 +6,7 @@ use App\Models\Dependency;
 use App\Models\Schedule;
 use App\Models\Task;
 use App\Models\Trade;
+use App\Support\ProjectRights;
 use App\Support\ScheduleCalculator;
 
 /**
@@ -27,7 +28,8 @@ final class ScheduleExportData
         public readonly array $calendar,
     ) {}
 
-    public static function for(Schedule $schedule, ScheduleCalculator $calculator): self
+    /** @param  ProjectRights|null  $rights  whose export this is: a team that is not shown the whole plan gets its own entries */
+    public static function for(Schedule $schedule, ScheduleCalculator $calculator, ?ProjectRights $rights = null): self
     {
         $tasks = $schedule->tasks()->orderBy('position')->orderBy('id')->get();
         $dependencies = $schedule->dependencies()->orderBy('id')->get();
@@ -37,6 +39,8 @@ final class ScheduleExportData
             $dates[$result['id']] = $result;
         }
         $trades = Trade::query()->where('organization_id', $schedule->organization_id)->get()->keyBy('id');
+        // Dates come from the whole plan; what is left out is only not listed.
+        $tasks = $rights?->shown($tasks) ?? $tasks;
 
         // Outline order: depth first, siblings by position. An entry whose parent is missing goes to the top level.
         $ids = $tasks->pluck('id')->flip();

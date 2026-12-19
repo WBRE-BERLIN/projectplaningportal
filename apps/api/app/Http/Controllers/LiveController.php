@@ -26,6 +26,8 @@ class LiveController extends Controller
         $schedule = $this->findSchedule($membership, $scheduleId);
         $since = (int) ($request->validate(['since' => ['sometimes', 'integer', 'min:0']])['since'] ?? $schedule->version);
         $me = $request->user()->id;
+        // A team that is not shown the whole plan does not learn who else works in it.
+        $whole = $this->rights($membership, $schedule->project_id)->wholePlan;
 
         DB::table('schedule_presence')->updateOrInsert(
             ['schedule_id' => $schedule->id, 'user_id' => $me],
@@ -41,12 +43,12 @@ class LiveController extends Controller
 
         return response()->json([
             'version' => $schedule->version,
-            'viewers' => $present->map(fn (string $id) => ['id' => $id, 'name' => $names[$id] ?? ''])->values(),
+            'viewers' => ($whole ? $present : collect())->map(fn (string $id) => ['id' => $id, 'name' => $names[$id] ?? ''])->values(),
             'changes' => $events->reverse()->values()->map(fn (ScheduleEvent $event) => [
                 'version' => $event->version,
                 'type' => $event->type,
                 'by_me' => $event->user_id === $me,
-                'user_name' => $event->user_id === null ? null : ($names[$event->user_id] ?? null),
+                'user_name' => $event->user_id === null || ! $whole ? null : ($names[$event->user_id] ?? null),
             ]),
         ]);
     }

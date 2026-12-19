@@ -39,6 +39,8 @@ class SequenceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // The organization's templates are not for guests.
+        abort_if($this->membership($request)->is_external, 403, 'not_allowed');
         $sequences = Sequence::query()->where('organization_id', $this->membership($request)->organization_id)->with(['items', 'links'])->orderBy('name')->get();
 
         return response()->json(['sequences' => $sequences->map(fn (Sequence $s) => $s->toApi())]);

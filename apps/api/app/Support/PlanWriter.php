@@ -55,6 +55,7 @@ class PlanWriter
                 'color' => $row['color'] ?? null,
                 'workers' => $row['workers'] ?? null,
                 'steps' => $row['steps'] ?? null,
+                'team_id' => $kind === TaskKind::Group ? null : ($row['team_id'] ?? null),
                 ...$extra,
                 ...($row['extra'] ?? []),
             ]);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\TaskKind;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\TaskFile;
+use App\Support\ProjectRights;
 use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,15 +23,17 @@ class TaskFileController extends Controller
     /** Every file of a schedule, oldest first. */
     public function index(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->membership($request), $scheduleId);
-        $files = TaskFile::query()->where('schedule_id', $schedule->id)->whereHas('task')->with('user')->orderBy('created_at')->orderBy('id')->get();
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
+        $readable = $this->readableTaskIds($rights, $schedule);
+        $files = TaskFile::query()->where('schedule_id', $schedule->id)->whereHas('task')->with('user')
+            ->when($readable !== null, fn ($query) => $query->whereIn('task_id', $readable))->orderBy('created_at')->orderBy('id')->get();
 
         return response()->json(['files' => $files->map(fn (TaskFile $file) => $file->toApi())]);
     }
 
     public function store(Request $request, string $taskId): JsonResponse
     {
-        [$task, $schedule] = $this->findTask($this->requireEditor($request), $taskId);
+        [$task, $schedule] = $this->taskFor($request, $taskId, 'files.add');
         abort_if($task->kind === TaskKind::Group, 422, 'invalid_file');
         $request->validate([
             // Checked by content, not by the name of the file.
@@ -57,7 +60,7 @@ class TaskFileController extends Controller
                 ]);
 
                 return ['file.added', ['id' => $file->id, 'task_id' => $task->id, 'name' => $name], $file];
-            });
+            }, false);
         } catch (\Throwable $e) {
             // The database rolled back; a file already written must not stay behind.
             if ($path !== null) {
@@ -71,15 +74,19 @@ class TaskFileController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $membership = $this->requireEditor($request);
-        $file = TaskFile::query()->where('organization_id', $membership->organization_id)->findOrFail($id);
-        $schedule = $this->findSchedule($membership, $file->schedule_id);
+        $membership = $this->membership($request);
+        $file = TaskFile::query()->where('organization_id', $membership->organization_id)->whereHas('task')->with('task')->findOrFail($id);
+        [$schedule, $rights] = $this->scheduleFor($request, $file->schedule_id);
+        abort_unless($rights->sees($file->task), 404);
+        // Removing takes the right to add; somebody who only reports removes what they added themselves.
+        $rights->require('files.add', $file->task);
+        abort_unless($rights->allows(ProjectRights::editRight($file->task->kind), $file->task) || $file->user_id === $request->user()->id, 403, 'not_allowed');
 
         $this->changes->apply($schedule, $request->user(), function () use ($file) {
             $file->delete();
 
             return ['file.removed', ['id' => $file->id, 'task_id' => $file->task_id, 'name' => $file->name], null];
-        });
+        }, false);
         Storage::disk('local')->delete($file->path);
 
         return response()->json(null, 204);
@@ -90,7 +97,8 @@ class TaskFileController extends Controller
     {
         $membership = $this->membership($request);
         $file = TaskFile::query()->where('organization_id', $membership->organization_id)->whereHas('task')->findOrFail($id);
-        $this->findSchedule($membership, $file->schedule_id);
+        [$schedule, $rights] = $this->scheduleFor($request, $file->schedule_id);
+        $this->mayRead($rights, $schedule, $file->task_id);
         abort_unless(Storage::disk('local')->exists($file->path), 404);
 
         return Storage::disk('local')->response($file->path, $file->name, [
