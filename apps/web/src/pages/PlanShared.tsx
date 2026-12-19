@@ -506,6 +506,9 @@ export function useBarDrag(options: { enabled: boolean; dayWidth: number; area: 
       event.stopPropagation();
       moved.current = false;
       if (!options.enabled || event.button !== 0) return;
+      // A finger on a bar scrolls the plan or taps it; it must not move the bar by accident.
+      // The grip at the end and the dots for links still work with a finger.
+      if (event.pointerType === 'touch' && mode === 'move') return;
       event.currentTarget.setPointerCapture(event.pointerId);
       setDrag({ id: task.id, mode, originX: event.clientX, originY: event.clientY, dx: 0, dy: 0, x: 0, y: 0, active: false, target: null, edge, side: 'start', area: null });
     },

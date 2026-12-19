@@ -6,9 +6,11 @@ use App\Enums\Role;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\ScheduleVersion;
+use App\Models\Sequence;
 use App\Models\Task;
 use App\Models\Trade;
 use App\Models\User;
+use App\Support\StandardSequences;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -355,5 +357,26 @@ class PlanStateTest extends TestCase
         $a = $this->task(['kind' => 'task', 'name' => 'A']);
         $this->postJson("/api/tasks/$a/reports", ['state' => 'delay', 'reason' => 'rework', 'progress_percent' => 20])->assertCreated()->assertJsonPath('report.state', 'delay')->assertJsonPath('report.reason', 'rework');
         $this->postJson("/api/tasks/$a/reports", ['state' => 'nonsense'])->assertStatus(422);
+    }
+
+    public function test_standard_sequences_are_added_once_with_their_trades(): void
+    {
+        $this->postJson('/api/sequences/standard')->assertCreated()->assertJson(['created' => count(StandardSequences::LIST)]);
+        $sequences = collect($this->getJson('/api/sequences')->assertOk()->json('sequences'))->keyBy('name');
+        $flat = $sequences['Innenausbau Wohnung'];
+        $this->assertCount(14, $flat['items']);
+        // Every package but the first has exactly one predecessor, so the editor can show it.
+        $this->assertCount(13, $flat['links']);
+        $this->assertSame(13, collect($flat['links'])->pluck('successor_id')->unique()->count());
+        $wait = collect($flat['items'])->firstWhere('name', 'Trockenzeit Estrich');
+        $this->assertTrue($wait['is_waiting']);
+        $this->assertNull($wait['trade_id']);
+        $this->assertSame(20, $wait['duration_days']);
+        $this->assertNotNull(collect($flat['items'])->firstWhere('name', 'Estrich')['trade_id']);
+        $this->assertTrue(Trade::query()->where('name', 'Estrich')->where('waiting_days', 20)->exists());
+
+        // A second call adds nothing, and a sequence someone renamed or changed stays as it is.
+        $this->postJson('/api/sequences/standard')->assertCreated()->assertJson(['created' => 0]);
+        $this->assertSame(count(StandardSequences::LIST), Sequence::query()->count());
     }
 }

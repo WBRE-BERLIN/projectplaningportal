@@ -1,13 +1,17 @@
 import { formatDay, parseDay } from '@takto/scheduling';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Task, TaskKind } from '../api';
+import { api, type Task, type TaskKind } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { linkPath, nextWorkingDay, timelineFor, workingDaysBetween, xOf, type Box } from '../lib/gantt';
 import { buildRows, filterTasks, type TaskFilter } from '../lib/taskTree';
-import { DependencyDialog } from './DependencyDialog';
-import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TaskDialog, TimeScale, UndoControls, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
+import { withTheirWaits } from '../lib/localPlan';
+import { latestReports } from '../lib/stand';
+import { EntryPanel, type Draft } from './BoardPanel';
+import { Menu, MenuButton, type MenuEntry } from './BoardParts';
+import { Backdrop, createTask, DAY_WIDTH, HEAD, isNarrow, TimeScale, UndoControls, useBarDrag, usePlan, usePlanScroll, ZoomControls, type Zoom } from './PlanShared';
 import { ReportDialog, reportCounts, useReports } from './ReportDialog';
 import { BaselineBar, DeadlineBanner, mayReport } from './ScheduleTools';
 
@@ -28,13 +32,19 @@ const LETTER = 6.4;
  * date, duration or link and then reloads.
  */
 export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, userId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void; userId: string }) {
-  const { schedule, trades, error, setError, busy, change, patch, link, history, undo, redo } = usePlan(scheduleId, baselineId);
+  const { schedule, trades, error, setError, busy, change, patch, link, create, remove, changeLink, unlink, history, undo, redo } = usePlan(scheduleId, baselineId);
+  const client = useQueryClient();
   const reports = useReports(scheduleId).data ?? [];
   const [zoom, setZoom] = useState<Zoom>('day');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'task' | 'links' | 'reports'>('task');
+  // The same side panel, menu and report dialog as on the plan board, so both views are used alike.
+  const [panel, setPanel] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [focus, setFocus] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
+  const [reporting, setReporting] = useState(false);
   const narrow = isNarrow();
   const SIDE = narrow ? SIDE_NARROW : SIDE_WIDE;
   const COLUMNS = narrow ? COLUMNS_NARROW : COLUMNS_WIDE;
@@ -93,26 +103,84 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
   const counts = reportCounts(reports);
   const width = timeline.days * dayWidth;
   const height = rows.length * ROW;
-  const openTask = tasks.find((task) => task.id === open) ?? null;
   const selectedTask = tasks.find((task) => task.id === selected) ?? null;
+  const latest = latestReports(reports);
   // New entries go into the selected group, or next to the selected entry, or to the top level.
   const insertParent = selectedTask ? (selectedTask.kind === 'group' ? selectedTask.id : selectedTask.parent_id) : null;
   const insertGroup = tasks.find((task) => task.id === insertParent) ?? null;
 
-  function show(id: string, which: 'task' | 'links' | 'reports' = 'task') {
-    setError(null);
-    setDialog(which);
-    setOpen(id);
+  function closePanel() {
+    setPanel(false);
+    setDraft(null);
+    setEditing(false);
   }
-
+  /** Selects an entry and shows it in the side panel; `edit` opens it as a form. */
+  function show(id: string, edit = false) {
+    setError(null);
+    setMenu(null);
+    setDraft(null);
+    setSelected(id);
+    setEditing(edit && canEdit);
+    setPanel(true);
+  }
+  /** A new task or milestone is filled in in the panel first; "Hinzufügen" creates it. */
+  function startDraft(kind: 'task' | 'milestone', parent: string | null, start: string) {
+    if (!canEdit) return;
+    setError(null);
+    setMenu(null);
+    setSelected(null);
+    setEditing(false);
+    setDraft({ kind, parent, start, duration: 1 });
+    setPanel(true);
+  }
   function add(kind: TaskKind) {
+    if (kind !== 'group') {
+      const from = selectedTask ? computed.tasks[selectedTask.id]?.early_start : null;
+      startDraft(kind, insertParent, from ?? data!.project.start_date);
+      return;
+    }
     change(async () => {
       const id = await createTask(scheduleId, kind, insertParent);
       if (insertParent) setCollapsed((old) => new Set([...old].filter((other) => other !== insertParent)));
-      setSelected(id);
-      show(id);
+      show(id, true);
     });
   }
+  function removeEntries(ids: string[]) {
+    // A waiting time goes with the work it follows.
+    remove(withTheirWaits(ids, tasks, dependencies));
+    setSelected(null);
+    closePanel();
+  }
+  function entryMenu(task: Task): MenuEntry[] {
+    return [
+      { label: t.board.open, icon: 'eye', keys: '↵', onClick: () => show(task.id) },
+      { label: t.board.edit, icon: 'edit', keys: 'E', disabled: !canEdit, onClick: () => show(task.id, true) },
+      {
+        label: t.board.reportShort,
+        icon: 'flag',
+        disabled: task.kind === 'group' || !mayReport(data!, task),
+        onClick: () => {
+          show(task.id);
+          setReporting(true);
+        },
+      },
+      ...(canEdit
+        ? ([
+            'sep',
+            { label: t.schedule.addTask, icon: 'plus', onClick: () => startDraft('task', task.kind === 'group' ? task.id : task.parent_id, computed.tasks[task.id]?.early_start ?? data!.project.start_date) },
+            { label: t.schedule.addMilestone, icon: 'diamond', onClick: () => startDraft('milestone', task.kind === 'group' ? task.id : task.parent_id, computed.tasks[task.id]?.early_finish ?? data!.project.start_date) },
+            'sep',
+            { label: t.schedule.remove, danger: true, keys: t.board.k.del, onClick: () => removeEntries([task.id]) },
+          ] satisfies MenuEntry[])
+        : []),
+    ];
+  }
+  const openMenu = (event: React.MouseEvent, task: Task) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSelected(task.id);
+    setMenu({ x: event.clientX, y: event.clientY, entries: entryMenu(task) });
+  };
 
   const update = (task: Task, changes: Partial<Pick<Task, 'name' | 'duration_days'>>) => patch(task, changes);
 
@@ -141,9 +209,18 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
   }
 
   function keyDown(event: KeyboardEvent<HTMLElement>, task: Task) {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key.toLowerCase() === 'e') {
       event.preventDefault();
-      show(task.id);
+      show(task.id, event.key !== 'Enter');
+      return;
+    }
+    if (event.key === 'Escape') {
+      closePanel();
+      return;
+    }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && canEdit) {
+      event.preventDefault();
+      removeEntries([task.id]);
       return;
     }
     const start = parseDay(computed.tasks[task.id]?.early_start ?? '');
@@ -166,45 +243,57 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
     });
   }
 
-  const addButtons = canEdit && (
-    <div className="tk-row">
-      <button className="tk-btn tk-btn--primary" disabled={busy} onClick={() => add('task')}>
-        <Icon name="plus" />
-        {t.schedule.addTask}
-      </button>
-      <button className="tk-btn" disabled={busy} onClick={() => add('group')}>
-        <Icon name="folder" />
-        {t.schedule.addGroup}
-      </button>
-      <button className="tk-btn" disabled={busy} onClick={() => add('milestone')}>
-        <Icon name="diamond" />
-        {t.schedule.addMilestone}
-      </button>
-    </div>
+  const addEntries: MenuEntry[] = [
+    { label: t.schedule.addTask, icon: 'plus', onClick: () => add('task') },
+    { label: t.schedule.addGroup, icon: 'folder', onClick: () => add('group') },
+    { label: t.schedule.addMilestone, icon: 'diamond', onClick: () => add('milestone') },
+  ];
+  const addButtons = canEdit && <MenuButton label={t.board.add} icon="plus" className="tk-btn tk-btn--primary" entries={addEntries} testId="gantt-add" />;
+  const panelTask = draft ? null : selectedTask;
+  const side = panel && (panelTask || draft) && (
+    <EntryPanel
+      data={data}
+      trades={trades}
+      task={panelTask}
+      draft={draft}
+      editing={editing}
+      canEdit={canEdit}
+      busy={busy}
+      error={error}
+      reportCount={panelTask ? (counts[panelTask.id] ?? 0) : 0}
+      report={panelTask ? latest.get(panelTask.id) : undefined}
+      highlight={panelTask !== null && focus === panelTask.id}
+      onHighlight={(on) => setFocus(on && panelTask ? panelTask.id : null)}
+      onCheck={(task, accept) =>
+        change(async () => {
+          await api('POST', `/tasks/${task.id}/reports`, accept ? { state: 'on_track', progress_percent: 100, text: t.board.checkAccepted } : { state: 'delay', reason: 'rework', progress_percent: task.kind === 'milestone' ? 0 : 90, text: t.board.checkRejected });
+          await client.invalidateQueries({ queryKey: ['reports', scheduleId] });
+        })
+      }
+      patch={patch}
+      change={change}
+      link={link}
+      changeLink={changeLink}
+      unlink={unlink}
+      onRemove={removeEntries}
+      onReports={() => setReporting(true)}
+      onSelect={(id) => {
+        show(id);
+        setFlash(id);
+      }}
+      onEdit={setEditing}
+      onDraft={setDraft}
+      onCreate={(entry) => {
+        closePanel();
+        create([{ ref: 'new', ...entry }], [], (ids) => setSelected(ids.new));
+      }}
+      onClose={closePanel}
+    />
   );
-
-  const dialogs = openTask && (
+  const dialogs = (
     <>
-      {dialog === 'task' && (
-        <TaskDialog
-          data={data}
-          task={openTask}
-          trades={trades}
-          canEdit={canEdit}
-          busy={busy}
-          error={error}
-          reportCount={counts[openTask.id] ?? 0}
-          change={change}
-          patch={patch}
-          onLinks={() => setDialog('links')}
-          onReports={() => setDialog('reports')}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {dialog === 'links' && (
-        <DependencyDialog task={openTask} tasks={tasks} dependencies={dependencies} numbers={numbers} scheduleId={scheduleId} error={error} busy={busy} run={change} onClose={() => setDialog('task')} />
-      )}
-      {dialog === 'reports' && <ReportDialog scheduleId={scheduleId} task={openTask} canReport={mayReport(data, openTask)} canDelete={data.access.can_plan} userId={userId} onClose={() => setDialog('task')} />}
+      {reporting && selectedTask && <ReportDialog scheduleId={scheduleId} task={selectedTask} canReport={mayReport(data, selectedTask)} canDelete={data.access.can_plan} userId={userId} onClose={() => setReporting(false)} />}
+      {menu && <Menu x={menu.x} y={menu.y} entries={menu.entries} onClose={() => setMenu(null)} />}
     </>
   );
 
@@ -238,7 +327,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
         </span>
       </div>
       <BaselineBar schedule={data} onSelect={onBaseline} run={change} />
-      <ErrorMessage>{open ? null : error}</ErrorMessage>
+      <ErrorMessage>{panel ? null : error}</ErrorMessage>
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <DeadlineBanner
         schedule={data}
@@ -250,6 +339,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
         }}
       />
       {rows.length === 0 && <p className="tk-muted">{t.schedule.noMatch}</p>}
+      <div className="tk-gantt__body">
       <div ref={scroller} className={'tk-plan' + (scroll.panning ? ' tk-plan--pan' : '')} style={{ ['--row-h' as string]: `${ROW}px`, ['--day-w' as string]: `${dayWidth}px` }} data-testid="gantt-chart">
         <div className="tk-plan__inner">
           <div className="tk-plan__side" style={{ width: SIDE }}>
@@ -272,7 +362,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
               const isGroup = task.kind === 'group';
               const dates = computed.tasks[task.id];
               return (
-                <div key={task.id} className={'tk-plan__row' + (isGroup ? ' tk-plan__row--group' : '')} style={{ height: ROW, gridTemplateColumns: COLUMNS, overflow: 'hidden', columnGap: narrow ? 0 : undefined }} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                <div key={task.id} className={'tk-plan__row' + (isGroup ? ` tk-plan__row--group tk-plan__row--level-${Math.min(row.depth, 2)}` : '')} aria-selected={selected === task.id} onClick={() => show(task.id)} onContextMenu={(event) => openMenu(event, task)} style={{ height: ROW, cursor: 'pointer', gridTemplateColumns: COLUMNS, overflow: 'hidden', columnGap: narrow ? 0 : undefined }}>
                   <span className="tk-gantt__name" style={{ ['--c' as string]: trade ? `var(--trade-${trade.color})` : undefined, paddingLeft: `calc(${row.depth} * var(--space-4))` }} title={task.name}>
                     {isGroup ? (
                       <button
@@ -307,7 +397,10 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                       </span>
                     </>
                   )}
-                  <button className="tk-btn tk-btn--icon tk-btn--ghost" style={{ height: 28, width: 28 }} aria-label={t.plan.edit(task.name)} title={t.plan.edit(task.name)} onClick={() => show(task.id)}>
+                  <button className="tk-btn tk-btn--icon tk-btn--ghost" style={{ height: 28, width: 28 }} aria-label={t.plan.edit(task.name)} title={t.plan.edit(task.name)} onClick={(event) => {
+                    event.stopPropagation();
+                    show(task.id, true);
+                  }}>
                     <Icon name="edit" />
                   </button>
                 </div>
@@ -319,7 +412,14 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
             <div ref={area} style={{ position: 'relative', height }}>
               <Backdrop calendar={calendar} timeline={timeline} />
               {rows.map((row) => (
-                <div key={row.task.id} className={'tk-plan__lane' + (row.task.kind === 'group' ? ' tk-plan__lane--group' : '')} style={{ height: ROW }} aria-selected={selected === row.task.id} />
+                <div key={row.task.id} className={'tk-plan__lane' + (row.task.kind === 'group' ? ` tk-plan__lane--group tk-plan__lane--level-${Math.min(row.depth, 2)}` : '')} style={{ height: ROW }}
+                  aria-selected={selected === row.task.id}
+                  onDoubleClick={(event) => {
+                    const left = area.current?.getBoundingClientRect().left ?? 0;
+                    startDraft('task', row.task.kind === 'group' ? row.task.id : row.task.parent_id, formatDay(timeline.firstDay + Math.floor((event.clientX - left) / dayWidth)));
+                  }}
+                  onContextMenu={(event) => openMenu(event, row.task)}
+                />
               ))}
               <svg className="tk-gantt__links" width={width} height={height} aria-hidden="true">
                 {dependencies.map((dependency) => {
@@ -370,8 +470,10 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
                   'data-task': task.kind === 'group' ? undefined : task.id,
                   tabIndex: 0,
                   role: 'button' as const,
-                  onClick: () => setSelected(task.id),
-                  onDoubleClick: () => show(task.id),
+                  // As on the board: a click opens the entry in the side panel, a double click opens it for editing.
+                  onClick: () => dragging.wasClick() && show(task.id),
+                  onDoubleClick: () => show(task.id, true),
+                  onContextMenu: (event: React.MouseEvent) => openMenu(event, task),
                   onKeyDown: (event: KeyboardEvent<HTMLElement>) => keyDown(event, task),
                   onPointerDown: (event: PointerEvent<HTMLElement>) => (editable ? dragging.begin(event, task, 'move') : event.stopPropagation()),
                   ...(editable ? dragging.handlers(task) : {}),
@@ -433,6 +535,8 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
             </div>
           </div>
         </div>
+      </div>
+      {side}
       </div>
       <div className="tk-legend">
         {usedTrades.map((trade) => (

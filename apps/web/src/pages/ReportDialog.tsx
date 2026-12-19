@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, upload, type DisruptionReason, type ReportState, type StatusReport, type Task } from '../api';
+import { api, ApiError, sendReport, type DisruptionReason, type ReportState, type StatusReport, type Task } from '../api';
 import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon, initials } from '../components/ui';
 import { errorText, t } from '../i18n/de';
@@ -69,13 +69,15 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
 
   const send = useMutation({
     mutationFn: async () => {
-      const form = new FormData();
-      if (text.trim() !== '') form.append('text', text.trim());
-      if (state !== '') form.append('state', state === 'done' ? 'on_track' : state);
-      if (reason !== '' && troubled) form.append('reason', reason);
-      if (progress !== null) form.append('progress_percent', String(progress));
-      for (const photo of photos) form.append('photos[]', await downscalePhoto(photo.file));
-      await upload('/tasks/' + task.id + '/reports', form);
+      const fields: Record<string, string> = {};
+      if (text.trim() !== '') fields.text = text.trim();
+      if (state !== '') fields.state = state === 'done' ? 'on_track' : state;
+      if (reason !== '' && troubled) fields.reason = reason;
+      if (progress !== null) fields.progress_percent = String(progress);
+      const scaled: Blob[] = [];
+      for (const photo of photos) scaled.push(await downscalePhoto(photo.file));
+      // Without a connection the report waits on the device; the list shows it as waiting.
+      await sendReport(scheduleId, task.id, fields, scaled);
       await refresh();
     },
     onMutate: () => setError(null),
@@ -245,7 +247,13 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                       <span>
                         <b>{report.author ?? t.reports.unknownAuthor}</b> <span className="tk-caption">{formatDateTime(report.created_at)}</span>
                       </span>
-                      {(canDelete || (userId !== undefined && report.user_id === userId)) && (
+                      {report.pending && (
+                        <span className="tk-badge tk-badge--warn" data-testid="report-pending">
+                          <Icon name="clock" />
+                          {t.offline.waiting}
+                        </span>
+                      )}
+                      {!report.pending && (canDelete || (userId !== undefined && report.user_id === userId)) && (
                         <button className="tk-textbtn tk-textbtn--danger" disabled={remove.isPending} onClick={() => setAsking(report.id)}>
                           {t.reports.delete}
                         </button>
@@ -268,6 +276,7 @@ export function ReportDialog({ scheduleId, task, canReport, canDelete = false, u
                         {report.text}
                       </div>
                     )}
+                    {report.pending && (report.pending_photos ?? 0) > 0 && <span className="tk-caption">{t.offline.photos(report.pending_photos ?? 0)}</span>}
                     {report.photos.length > 0 && (
                       <div className="tk-photos" style={{ flexWrap: 'wrap' }}>
                         {report.photos.map((id, index) => (

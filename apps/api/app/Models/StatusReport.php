@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** A message from the site about one task (Statusmeldung). */
-#[Fillable(['organization_id', 'project_id', 'schedule_id', 'task_id', 'user_id', 'text', 'reason', 'state', 'progress_percent'])]
+#[Fillable(['organization_id', 'project_id', 'schedule_id', 'task_id', 'user_id', 'text', 'reason', 'state', 'progress_percent', 'client_id'])]
 class StatusReport extends Model
 {
     use HasUuids, SoftDeletes;

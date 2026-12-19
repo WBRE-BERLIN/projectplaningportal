@@ -155,7 +155,7 @@ export function Projects({ session }: { session: Session }) {
         </div>
       ) : (
         <div className="tk-card tk-card--flush">
-          <table className="tk-table">
+          <table className="tk-table tk-table--cards">
             <thead>
               <tr>
                 <th>{t.projects.name}</th>
@@ -172,9 +172,9 @@ export function Projects({ session }: { session: Session }) {
                       {p.name}
                     </Link>
                   </td>
-                  <td className={p.number ? 'tk-mono' : 'tk-muted'}>{p.number ?? '–'}</td>
-                  <td>{formatDate(p.start_date)}</td>
-                  <td className="num">{p.schedules.length}</td>
+                  <td className={p.number ? 'tk-mono' : 'tk-muted'} data-label={t.projects.number}>{p.number ?? '–'}</td>
+                  <td data-label={t.projects.start}>{formatDate(p.start_date)}</td>
+                  <td className="num" data-label={t.projects.schedules}>{p.schedules.length}</td>
                 </tr>
               ))}
             </tbody>

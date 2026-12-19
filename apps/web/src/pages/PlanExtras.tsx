@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
 import { extras } from '../i18n/extras';
+import { closesCircle, layoutPackages } from '../lib/sequence';
 import { formatDateTime } from '../lib/site';
 import { buildRows } from '../lib/taskTree';
 
@@ -354,7 +355,7 @@ function draftBody(draft: Draft) {
       offset_days: Number(pack.offset),
       lane: pack.lane,
       is_waiting: pack.is_waiting,
-      steps: pack.steps,
+      steps: pack.steps.map((step) => ({ text: step.text.trim() })).filter((step) => step.text !== ''),
     })),
     links: [
       ...draft.packages.filter((pack) => pack.after !== '' && refs.has(pack.after)).map((pack) => ({ predecessor: pack.after, successor: pack.ref, type: pack.type, lag_days: Number(pack.lag) })),
@@ -363,11 +364,256 @@ function draftBody(draft: Draft) {
   };
 }
 
+
+/**
+ * The editor of a sequence: its work packages as bars on a small time axis on the left, the trades
+ * on the right. A trade becomes a package by a click or by dragging it over; packages are sorted by
+ * dragging, opened by a click, and linked with the dot at their end.
+ */
+function SequenceCanvas({ draft, trades, setDraft, setPack }: { draft: Draft; trades: Trade[]; setDraft: (draft: Draft) => void; setPack: (ref: string, changes: Partial<DraftPackage>) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const number = (value: string, fallback: number) => (/^-?\d+$/.test(value) ? Number(value) : fallback);
+  const { starts, length } = layoutPackages(draft.packages.map((pack) => ({ ref: pack.ref, duration: Math.max(1, number(pack.duration, 1)), offset: number(pack.offset, 0), after: pack.after, type: pack.type, lag: number(pack.lag, 0) })));
+  const days = Math.max(length + 3, 20);
+  // The whole sequence should fit without scrolling sideways; a short bar gets its name beside it.
+  const DAY = Math.max(9, Math.min(22, Math.floor(760 / days)));
+  const needle = query.trim().toLocaleLowerCase('de');
+  const shown = trades.filter((trade) => needle === '' || trade.name.toLocaleLowerCase('de').includes(needle));
+
+  /** A new package follows the last one, which is what a sequence usually means. `at`: where in the list. */
+  function addPack(trade: Trade | null, waiting: boolean, at: number = draft.packages.length) {
+    const before = draft.packages[at - 1];
+    const duration = waiting && before ? String(trades.find((other) => other.id === before.trade_id)?.waiting_days ?? draft.defaultDuration) : whole(draft.defaultDuration, 1, 365) ? draft.defaultDuration : '5';
+    const name = waiting ? ((before && trades.find((other) => other.id === before.trade_id)?.waiting_name) ?? x.sequences.waitingName) : (trade?.name ?? '');
+    const pack: DraftPackage = { ref: `new-${++nextRef}`, name, trade_id: trade?.id ?? '', duration, offset: '0', is_waiting: waiting, lane: 0, steps: [], after: before?.ref ?? '', type: 'FS', lag: '0' };
+    const packages = [...draft.packages];
+    packages.splice(at, 0, pack);
+    setDraft({ ...draft, packages });
+    setOpen(trade || waiting ? null : pack.ref);
+  }
+  function movePack(ref: string, to: number) {
+    const from = draft.packages.findIndex((pack) => pack.ref === ref);
+    if (from < 0) return;
+    const packages = [...draft.packages];
+    const [moved] = packages.splice(from, 1);
+    packages.splice(to > from ? to - 1 : to, 0, moved);
+    setDraft({ ...draft, packages });
+  }
+  function drop(event: React.DragEvent, at: number) {
+    event.preventDefault();
+    const tradeId = event.dataTransfer.getData('application/x-takto-trade');
+    if (tradeId === 'waiting') addPack(null, true, at);
+    else if (tradeId === 'none') addPack(null, false, at);
+    else if (tradeId) addPack(trades.find((trade) => trade.id === tradeId) ?? null, false, at);
+    else if (dragged) movePack(dragged, at);
+    setDragged(null);
+    setOver(null);
+  }
+  /** The dot of one package, then another package: the second follows the first. */
+  function pick(pack: DraftPackage) {
+    if (linking === null) return setOpen(open === pack.ref ? null : pack.ref);
+    if (linking !== pack.ref && !closesCircle(draft.packages, pack.ref, linking)) setPack(pack.ref, { after: linking, type: 'FS', lag: '0' });
+    setLinking(null);
+  }
+
+  return (
+    <div className="tk-seq">
+      <div className="tk-seq__main">
+        <div className="tk-row tk-row--between">
+          <strong>{x.sequences.packages}</strong>
+          <span className="tk-caption" data-testid="sequence-length">
+            {linking ? x.sequences.linkHint : x.sequences.length(draft.packages.length, length)}
+          </span>
+        </div>
+        <div className="tk-seq__canvas" data-testid="sequence-canvas" style={{ ['--day' as string]: `${DAY}px` }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => drop(event, draft.packages.length)}>
+          <div className="tk-seq__scale" style={{ width: days * DAY }}>
+            {Array.from({ length: Math.ceil(days / 5) }, (_, week) => (
+              <span key={week} style={{ width: 5 * DAY }}>
+                {x.sequences.day(week * 5 + 1)}
+              </span>
+            ))}
+          </div>
+          {draft.packages.length === 0 && <p className="tk-seq__empty">{x.sequences.dropHere}</p>}
+          {draft.packages.map((pack, index) => {
+            const trade = trades.find((other) => other.id === pack.trade_id);
+            const start = starts.get(pack.ref) ?? 0;
+            const duration = Math.max(1, number(pack.duration, 1));
+            const before = draft.packages.find((other) => other.ref === pack.after);
+            return (
+              <div
+                key={pack.ref}
+                className={'tk-seq__row' + (over === index ? ' is-over' : '') + (open === pack.ref ? ' is-open' : '')}
+                data-testid="sequence-package"
+                style={{ minWidth: days * DAY }}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOver(index);
+                }}
+                onDragLeave={() => setOver(null)}
+                onDrop={(event) => {
+                  event.stopPropagation();
+                  drop(event, index);
+                }}
+              >
+                <div className="tk-seq__lane">
+                  <button
+                    className={'tk-seq__bar' + (pack.is_waiting ? ' tk-seq__bar--wait' : '') + (linking === pack.ref ? ' is-linking' : '')}
+                    style={{ marginLeft: start * DAY, width: duration * DAY, ['--c' as string]: trade ? `var(--trade-${trade.color})` : 'var(--ink-muted)' }}
+                    draggable
+                    title={x.sequences.barHint}
+                    aria-expanded={open === pack.ref}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = 'move';
+                      setDragged(pack.ref);
+                    }}
+                    onDragEnd={() => (setDragged(null), setOver(null))}
+                    onClick={() => pick(pack)}
+                  >
+                    {duration * DAY >= 110 && <span>{pack.name || x.sequences.packageDefault}</span>}
+                  </button>
+                  <button
+                    className="tk-seq__dot"
+                    style={{ left: (start + duration) * DAY - 7 }}
+                    title={x.sequences.dotHint}
+                    aria-label={x.sequences.dotLabel(pack.name || x.sequences.packageDefault)}
+                    aria-pressed={linking === pack.ref}
+                    data-testid="sequence-dot"
+                    onClick={() => setLinking(linking === pack.ref ? null : pack.ref)}
+                  />
+                  <span className="tk-seq__meta" style={{ left: (start + duration) * DAY + 14 }}>
+                    {duration * DAY < 110 && <strong>{pack.name || x.sequences.packageDefault} · </strong>}
+                    {x.sequences.barMeta(duration, trade?.name ?? (pack.is_waiting ? x.sequences.waiting : x.sequences.noTrade), before ? before.name || x.sequences.packageDefault : null)}
+                  </span>
+                </div>
+                {open === pack.ref && (
+                  <div className="tk-x-pack tk-seq__form">
+                    <div className="tk-x-pack__row">
+                      <label className="tk-field tk-grow" style={{ minWidth: 180 }}>
+                        <span className="tk-label">{x.sequences.packageName}</span>
+                        <input className="tk-input" autoFocus required maxLength={255} value={pack.name} data-testid="sequence-package-name" onChange={(event) => setPack(pack.ref, { name: event.target.value })} />
+                      </label>
+                      <label className="tk-field" style={{ width: 180 }}>
+                        <span className="tk-label">{x.sequences.trade}</span>
+                        <select className="tk-input" disabled={pack.is_waiting} value={pack.is_waiting ? '' : pack.trade_id} onChange={(event) => setPack(pack.ref, { trade_id: event.target.value })}>
+                          <option value="">{x.sequences.noTrade}</option>
+                          {trades.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="tk-field" style={{ width: 96 }}>
+                        <span className="tk-label">{x.sequences.duration}</span>
+                        <input className="tk-input" type="number" min={1} max={5000} value={pack.duration} onChange={(event) => setPack(pack.ref, { duration: event.target.value })} />
+                      </label>
+                    </div>
+                    <div className="tk-x-pack__row">
+                      <label className="tk-field tk-grow" style={{ minWidth: 180 }}>
+                        <span className="tk-label">{x.sequences.after}</span>
+                        <select className="tk-input" value={pack.after} onChange={(event) => setPack(pack.ref, { after: closesCircle(draft.packages, pack.ref, event.target.value) ? '' : event.target.value })}>
+                          <option value="">{x.sequences.afterNone}</option>
+                          {draft.packages
+                            .filter((other) => other.ref !== pack.ref)
+                            .map((other) => (
+                              <option key={other.ref} value={other.ref}>
+                                {other.name || x.sequences.packageDefault}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {pack.after !== '' ? (
+                        <>
+                          <label className="tk-field" style={{ width: 160 }}>
+                            <span className="tk-label">{x.sequences.type}</span>
+                            <select className="tk-input" value={pack.type} onChange={(event) => setPack(pack.ref, { type: event.target.value as DependencyType })}>
+                              {TYPES.map((type) => (
+                                <option key={type} value={type}>
+                                  {x.sequences.types[type]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="tk-field" style={{ width: 110 }}>
+                            <span className="tk-label">{x.sequences.lag}</span>
+                            <input className="tk-input" type="number" min={-999} max={999} value={pack.lag} onChange={(event) => setPack(pack.ref, { lag: event.target.value })} />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="tk-field" style={{ width: 150 }} title={x.sequences.offsetHint}>
+                          <span className="tk-label">{x.sequences.offset}</span>
+                          <input className="tk-input" type="number" min={0} max={5000} value={pack.offset} onChange={(event) => setPack(pack.ref, { offset: event.target.value })} />
+                        </label>
+                      )}
+                      <label className="tk-check" title={x.sequences.waitingHint} style={{ paddingBottom: 'var(--space-2)' }}>
+                        <input type="checkbox" checked={pack.is_waiting} onChange={(event) => setPack(pack.ref, { is_waiting: event.target.checked })} />
+                        {x.sequences.waiting}
+                      </label>
+                    </div>
+                    <label className="tk-field">
+                      <span className="tk-label">{x.sequences.steps}</span>
+                      <textarea
+                        className="tk-textarea"
+                        rows={Math.max(2, pack.steps.length + 1)}
+                        placeholder={x.sequences.stepsPlaceholder}
+                        value={pack.steps.map((step) => step.text).join('\n')}
+                        onChange={(event) => setPack(pack.ref, { steps: event.target.value.split('\n').map((text) => ({ text })) })}
+                      />
+                    </label>
+                    <div className="tk-row tk-row--between">
+                      <button
+                        className="tk-textbtn tk-textbtn--danger"
+                        onClick={() => setDraft({ ...draft, packages: draft.packages.filter((other) => other.ref !== pack.ref).map((other) => (other.after === pack.ref ? { ...other, after: pack.after } : other)) })}
+                      >
+                        {x.sequences.removePackage}
+                      </button>
+                      <button className="tk-btn" onClick={() => setOpen(null)}>
+                        {x.sequences.closePackage}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <aside className="tk-seq__trades" aria-label={x.sequences.tradesTitle}>
+        <strong>{x.sequences.tradesTitle}</strong>
+        <input className="tk-input" type="search" value={query} placeholder={x.sequences.tradesSearch} aria-label={x.sequences.tradesSearch} onChange={(event) => setQuery(event.target.value)} />
+        <span className="tk-caption">{x.sequences.tradesHint}</span>
+        <div className="tk-seq__list">
+          {shown.map((trade) => (
+            <button key={trade.id} className="tk-seq__trade" draggable data-testid="sequence-trade" style={{ ['--c' as string]: `var(--trade-${trade.color})` }} onDragStart={(event) => event.dataTransfer.setData('application/x-takto-trade', trade.id)} onClick={() => addPack(trade, false)}>
+              <i />
+              {trade.name}
+            </button>
+          ))}
+          {shown.length === 0 && <span className="tk-caption">{x.sequences.tradesNone}</span>}
+          <button className="tk-seq__trade tk-seq__trade--wait" draggable data-testid="sequence-add-wait" onDragStart={(event) => event.dataTransfer.setData('application/x-takto-trade', 'waiting')} onClick={() => addPack(null, true)}>
+            <i />
+            {x.sequences.addWaiting}
+          </button>
+          <button className="tk-seq__trade" draggable data-testid="sequence-add-package" style={{ ['--c' as string]: 'var(--ink-muted)' }} onDragStart={(event) => event.dataTransfer.setData('application/x-takto-trade', 'none')} onClick={() => addPack(null, false)}>
+            <i />
+            {x.sequences.addPackage}
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 export function SequencesDialog({
   scheduleId,
   data,
   trades,
-  canPlan: _canPlan,
+  canPlan,
   canEdit,
   selection,
   target,
@@ -447,23 +693,26 @@ export function SequencesDialog({
     onSuccess: () => setNewName(''),
     onError: fail,
   });
-  const busy = save.isPending || remove.isPending || insert.isPending || fromSelection.isPending;
+  const [note, setNote] = useState<string | null>(null);
+  const standard = useMutation({
+    mutationFn: async () => {
+      const { created } = await api<{ created: number }>('POST', '/sequences/standard');
+      await Promise.all([reloadList(), client.invalidateQueries({ queryKey: ['trades'] })]);
+      return created;
+    },
+    onMutate: clear,
+    onSuccess: (created) => setNote(x.sequences.standardDone(created)),
+    onError: fail,
+  });
+  const busy = save.isPending || remove.isPending || insert.isPending || fromSelection.isPending || standard.isPending;
 
   const setPack = (ref: string, changes: Partial<DraftPackage>) => setDraft((old) => (old ? { ...old, packages: old.packages.map((pack) => (pack.ref === ref ? { ...pack, ...changes } : pack)) } : old));
-  const movePack = (index: number, step: 1 | -1) =>
-    setDraft((old) => {
-      if (!old || index + step < 0 || index + step >= old.packages.length) return old;
-      const packages = [...old.packages];
-      [packages[index], packages[index + step]] = [packages[index + step], packages[index]];
-      return { ...old, packages };
-    });
-
   if (draft) {
     const valid = draftValid(draft);
     return (
       <Modal
         title={draft.id === null ? x.sequences.editorNew : x.sequences.editorEdit(draft.name)}
-        width={820}
+        width={1080}
         onClose={() => setDraft(null)}
         foot={
           <>
@@ -487,109 +736,7 @@ export function SequencesDialog({
             <input className="tk-input" type="number" min={1} max={365} value={draft.defaultDuration} onChange={(event) => setDraft({ ...draft, defaultDuration: event.target.value })} />
           </label>
         </div>
-        <strong>{x.sequences.packages}</strong>
-        {draft.packages.length === 0 && (
-          <p className="tk-muted" style={{ margin: 0 }}>
-            {x.sequences.noPackages}
-          </p>
-        )}
-        {draft.packages.map((pack, index) => (
-          <div key={pack.ref} className="tk-x-pack" data-testid="sequence-package">
-            <div className="tk-x-pack__row">
-              <label className="tk-field tk-grow" style={{ minWidth: 180 }}>
-                <span className="tk-label">{x.sequences.packageName}</span>
-                <input className="tk-input" required maxLength={255} value={pack.name} onChange={(event) => setPack(pack.ref, { name: event.target.value })} />
-              </label>
-              <label className="tk-field" style={{ width: 180 }}>
-                <span className="tk-label">{x.sequences.trade}</span>
-                <select className="tk-input" disabled={pack.is_waiting} value={pack.is_waiting ? '' : pack.trade_id} onChange={(event) => setPack(pack.ref, { trade_id: event.target.value })}>
-                  <option value="">{x.sequences.noTrade}</option>
-                  {trades.map((trade) => (
-                    <option key={trade.id} value={trade.id}>
-                      {trade.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="tk-field" style={{ width: 96 }}>
-                <span className="tk-label">{x.sequences.duration}</span>
-                <input className="tk-input" type="number" min={1} max={5000} value={pack.duration} onChange={(event) => setPack(pack.ref, { duration: event.target.value })} />
-              </label>
-              <div className="tk-row" style={{ gap: 'var(--space-1)' }}>
-                <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={index === 0} aria-label={x.sequences.moveUp(pack.name)} title={x.sequences.moveUp(pack.name)} onClick={() => movePack(index, -1)}>
-                  <Icon name="up" />
-                </button>
-                <button className="tk-btn tk-btn--icon tk-btn--ghost" disabled={index === draft.packages.length - 1} aria-label={x.sequences.moveDown(pack.name)} title={x.sequences.moveDown(pack.name)} onClick={() => movePack(index, 1)}>
-                  <Icon name="down" />
-                </button>
-              </div>
-            </div>
-            <div className="tk-x-pack__row">
-              <label className="tk-field tk-grow" style={{ minWidth: 180 }}>
-                <span className="tk-label">{x.sequences.after}</span>
-                <select className="tk-input" value={pack.after} onChange={(event) => setPack(pack.ref, { after: event.target.value })}>
-                  <option value="">{x.sequences.afterNone}</option>
-                  {draft.packages
-                    .filter((other) => other.ref !== pack.ref)
-                    .map((other) => (
-                      <option key={other.ref} value={other.ref}>
-                        {other.name || x.sequences.packageDefault}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {pack.after !== '' ? (
-                <>
-                  <label className="tk-field" style={{ width: 160 }}>
-                    <span className="tk-label">{x.sequences.type}</span>
-                    <select className="tk-input" value={pack.type} onChange={(event) => setPack(pack.ref, { type: event.target.value as DependencyType })}>
-                      {TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {x.sequences.types[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="tk-field" style={{ width: 110 }}>
-                    <span className="tk-label">{x.sequences.lag}</span>
-                    <input className="tk-input" type="number" min={-999} max={999} value={pack.lag} onChange={(event) => setPack(pack.ref, { lag: event.target.value })} />
-                  </label>
-                </>
-              ) : (
-                <label className="tk-field" style={{ width: 150 }} title={x.sequences.offsetHint}>
-                  <span className="tk-label">{x.sequences.offset}</span>
-                  <input className="tk-input" type="number" min={0} max={5000} value={pack.offset} onChange={(event) => setPack(pack.ref, { offset: event.target.value })} />
-                </label>
-              )}
-              <label className="tk-check" title={x.sequences.waitingHint} style={{ paddingBottom: 'var(--space-2)' }}>
-                <input type="checkbox" checked={pack.is_waiting} onChange={(event) => setPack(pack.ref, { is_waiting: event.target.checked })} />
-                {x.sequences.waiting}
-              </label>
-              <button
-                className="tk-textbtn tk-textbtn--danger"
-                style={{ paddingBottom: 'var(--space-2)' }}
-                onClick={() => setDraft({ ...draft, packages: draft.packages.filter((other) => other.ref !== pack.ref).map((other) => (other.after === pack.ref ? { ...other, after: '' } : other)) })}
-              >
-                {x.sequences.removePackage}
-              </button>
-            </div>
-          </div>
-        ))}
-        <div>
-          <button
-            className="tk-btn"
-            data-testid="sequence-add-package"
-            onClick={() => {
-              const last = draft.packages[draft.packages.length - 1];
-              const duration = whole(draft.defaultDuration, 1, 365) ? draft.defaultDuration : '5';
-              // A new package follows the last one, which is what a sequence usually means.
-              setDraft({ ...draft, packages: [...draft.packages, { ref: `new-${++nextRef}`, name: '', trade_id: '', duration, offset: '0', is_waiting: false, lane: 0, steps: [], after: last?.ref ?? '', type: 'FS', lag: '0' }] });
-            }}
-          >
-            <Icon name="plus" />
-            {x.sequences.addPackage}
-          </button>
-        </div>
+        <SequenceCanvas draft={draft} trades={trades} setDraft={setDraft} setPack={setPack} />
       </Modal>
     );
   }
@@ -671,6 +818,17 @@ export function SequencesDialog({
         <p className="tk-muted" style={{ margin: 0 }}>
           {x.sequences.intro}
         </p>
+        {canPlan && (
+          <div className="tk-row" style={{ flexWrap: 'wrap' }}>
+            <button className="tk-btn" disabled={busy} title={x.sequences.standardHint} data-testid="sequence-standard" onClick={() => standard.mutate()}>
+              <Icon name="plus" />
+              {x.sequences.standard}
+            </button>
+            <span className="tk-caption" role="status">
+              {note ?? x.sequences.standardHint}
+            </span>
+          </div>
+        )}
         {skipped !== null && (
           <div className="tk-stack" style={{ gap: 'var(--space-2)' }} role="status">
             <div className="tk-row">

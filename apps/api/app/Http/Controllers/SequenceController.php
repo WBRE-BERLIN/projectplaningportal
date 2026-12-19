@@ -15,6 +15,8 @@ use App\Scheduling\WorkCalendar;
 use App\Support\PlanWriter;
 use App\Support\ScheduleCalculator;
 use App\Support\ScheduleChanges;
+use App\Support\StandardSequences;
+use App\Support\StandardTrades;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +56,58 @@ class SequenceController extends Controller
         });
 
         return response()->json(['sequence' => $sequence->load(['items', 'links'])->toApi()], 201);
+    }
+
+    /**
+     * Adds the usual sequences the organization does not have yet (by name), and with them the
+     * standard trades they name. A sequence that exists is left alone.
+     */
+    public function standard(Request $request): JsonResponse
+    {
+        $membership = $this->requirePlanner($request);
+        $org = $membership->organization_id;
+        $created = DB::transaction(function () use ($org) {
+            $have = Sequence::query()->where('organization_id', $org)->pluck('name')->map(fn (string $name) => mb_strtolower($name))->flip();
+            $trades = Trade::query()->where('organization_id', $org)->get()->keyBy(fn (Trade $trade) => mb_strtolower($trade->name));
+            $standard = collect(StandardTrades::LIST)->keyBy('name');
+            $created = 0;
+            foreach (StandardSequences::LIST as $entry) {
+                if (isset($have[mb_strtolower($entry['name'])])) {
+                    continue;
+                }
+                $items = [];
+                $links = [];
+                $main = null;
+                foreach ($entry['items'] as $index => $pack) {
+                    $trade = null;
+                    if ($pack[1] !== null) {
+                        $key = mb_strtolower($pack[1]);
+                        if (! $trades->has($key)) {
+                            $from = $standard->get($pack[1]);
+                            $trades->put($key, Trade::create(['organization_id' => $org, 'name' => $pack[1], 'color' => $from['color'] ?? 1, 'waiting_name' => $from['waiting'][0] ?? null, 'waiting_days' => $from['waiting'][1] ?? null]));
+                        }
+                        $trade = $trades->get($key)->id;
+                    }
+                    $parallel = ($pack['parallel'] ?? false) && $index > 0;
+                    $items[] = ['ref' => "p$index", 'name' => $pack[0], 'trade_id' => $trade, 'duration_days' => $pack[2], 'lane' => $parallel ? 1 : 0, 'is_waiting' => $pack['wait'] ?? false, 'steps' => array_map(fn (string $text) => ['text' => $text], $pack['steps'] ?? [])];
+                    if ($parallel) {
+                        $links[] = ['predecessor' => 'p'.($index - 1), 'successor' => "p$index", 'type' => 'SS'];
+                    } else {
+                        if ($main !== null) {
+                            $links[] = ['predecessor' => "p$main", 'successor' => "p$index", 'type' => 'FS'];
+                        }
+                        $main = $index;
+                    }
+                }
+                $sequence = Sequence::create(['organization_id' => $org, 'name' => $entry['name'], 'default_duration' => 5]);
+                $this->write($sequence, ['items' => $items, 'links' => $links]);
+                $created++;
+            }
+
+            return $created;
+        });
+
+        return response()->json(['created' => $created], 201);
     }
 
     /** Saves the sequence and carries the change into every plan it was placed in. */

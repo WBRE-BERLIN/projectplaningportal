@@ -155,7 +155,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
       <ErrorMessage>{computed.ok ? null : t.schedule.calcFailed}</ErrorMessage>
       <DeadlineBanner schedule={schedule.data} />
       <div className="tk-card tk-card--flush">
-        <table className="tk-table">
+        <table className="tk-table tk-table--plan">
           <thead>
             <tr>
               <th style={{ width: 1 }}>{t.schedule.colNumber}</th>
@@ -195,7 +195,7 @@ export function ScheduleTable({ scheduleId, canEdit, filter, baselineId, onBasel
                 .map((d) => `${numbers.get(d.predecessor_id) ?? '?'} ${t.dependencies.types[d.type]}${d.lag_days !== 0 ? ' ' + t.dependencies.lagText(d.lag_days) : ''}`)
                 .join(', ');
               return (
-                <tr key={task.id} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
+                <tr key={task.id} className={task.kind === 'group' ? `tk-table__level tk-table__level--${Math.min(row.depth, 2)}` : undefined} aria-selected={selected === task.id} onClick={() => setSelected(task.id)}>
                   <td className="tk-mono tk-muted">{row.number}</td>
                   <td>
                     <span className="tk-row" style={{ flexWrap: 'nowrap', paddingLeft: `calc(${row.depth} * var(--space-5))` }}>
