@@ -58,6 +58,8 @@ interface Props {
   onLeavePlanning: () => void;
   /** Reloads the project, after its calendar changed. */
   onProjectChanged: () => Promise<unknown>;
+  /** An entry to select and scroll to, asked for from outside (plan check); `n` makes each ask a new one. */
+  showTask?: { id: string; n: number } | null;
 }
 
 /**
@@ -66,7 +68,7 @@ interface Props {
  * click on a free spot starts a new entry, a right click opens the menu of what is under the
  * pointer. Dates come from the engine; the board only sends what the member changed.
  */
-export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, baselineId, onBaseline, more, right, planning, onPlanning, onLeavePlanning, onProjectChanged }: Props) {
+export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, baselineId, onBaseline, more, right, planning, onPlanning, onLeavePlanning, onProjectChanged, showTask }: Props) {
   const plan = usePlan(scheduleId, baselineId);
   const client = useQueryClient();
   const { schedule, trades, error, setError, busy, change, patch, patchMany, link, create, remove, changeLink, unlink, moveTo, history, undo, redo, act, removeTasks, restoreTasks } = plan;
@@ -99,7 +101,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   const [dayLine, setDayLine] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; text: string; label: string; run: () => void } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<null | 'reports' | 'versions' | 'sequences' | 'keys' | { closure: 'pause' | 'info'; day: string }>(null);
+  const [dialog, setDialog] = useState<null | 'reports' | 'versions' | 'sequences' | 'keys' | { closure: 'pause' | 'info' | 'work'; day: string }>(null);
   const [seqTarget, setSeqTarget] = useState<{ parentId: string | null; day: string } | null>(null);
   const [frame, setFrame] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -114,6 +116,17 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   const hover = useRef<{ row: string; day: number } | null>(null);
   const zoomAnchor = useRef<number | null>(null);
 
+  // Asked for from outside (plan check): select the entry and scroll to it.
+  useEffect(() => {
+    if (!showTask) return;
+    setSelected(new Set([showTask.id]));
+    setRowSel(null);
+    setDraft(null);
+    setEditing(false);
+    setPanel('entry');
+    setFlash(showTask.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+  }, [showTask?.n]);
   useEffect(() => {
     if (!flash) return;
     scroller.current?.querySelector(`[data-task="${flash}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
@@ -283,6 +296,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   };
 
   // ── What the member can do ────────────────────────────────────────────────
+
 
   function select(ids: string[], openPanel = false) {
     setSelected(new Set(ids));
@@ -666,7 +680,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   function dayMenu(day: number): MenuEntry[] {
     const iso = formatDay(day);
     const entries: MenuEntry[] = [{ label: dayLine === day ? t.board.dayLineOff : t.board.dayLineOn(formatDate(iso)), icon: 'target', onClick: () => setDayLine(dayLine === day ? null : day) }];
-    if (data!.access.can_plan) entries.push('sep', { label: t.board.pauseAdd, icon: 'pause', onClick: () => setDialog({ closure: 'pause', day: iso }) }, { label: t.board.infoAdd, icon: 'info', onClick: () => setDialog({ closure: 'info', day: iso }) });
+    if (data!.access.can_plan) entries.push('sep', { label: t.board.pauseAdd, icon: 'pause', onClick: () => setDialog({ closure: 'pause', day: iso }) }, { label: t.board.workAdd, icon: 'calendar', onClick: () => setDialog({ closure: 'work', day: iso }) }, { label: t.board.infoAdd, icon: 'info', onClick: () => setDialog({ closure: 'info', day: iso }) });
     return entries;
   }
   const boardMore: MenuEntry[] = [
@@ -1323,6 +1337,16 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
               changeLink={changeLink}
               unlink={unlink}
               onRemove={removeEntries}
+              onSuggest={(task, suggestion) =>
+                create(
+                  [{ ref: 'next', parent: task.parent_id, kind: 'task', name: suggestion.name, duration_days: Math.max(1, suggestion.duration_days), is_waiting: suggestion.is_waiting, trade_id: suggestion.is_waiting ? null : suggestion.trade_id }],
+                  [{ predecessor: task.id, successor: 'next', type: suggestion.link_type, lag_days: suggestion.lag_days }],
+                  (ids) => {
+                    setSelected(new Set([ids.next]));
+                    setFlash(ids.next);
+                  },
+                )
+              }
               onReports={() => setDialog('reports')}
               onSelect={(id) => {
                 select([id], true);
@@ -1477,6 +1501,10 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
             <span>
               <i className="tk-pb__period--info" style={{ position: 'static' }} />
               {t.board.legendInfo}
+            </span>
+            <span>
+              <i className="tk-pb__period--work" style={{ position: 'static' }} />
+              {t.board.legendWork}
             </span>
           </div>
         </Popover>

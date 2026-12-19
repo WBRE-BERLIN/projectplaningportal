@@ -398,7 +398,7 @@ export function ClosureDialog({ projectId, kind, day, existing, onClose, onSaved
       <form className="tk-modal" style={{ maxWidth: 460 }} onSubmit={submit}>
         <div className="tk-modal__head">
           <h2 className="tk-h" id="closure-title">
-            {kind === 'pause' ? t.board.pauseTitle : t.board.infoTitle}
+            {kind === 'pause' ? t.board.pauseTitle : kind === 'work' ? t.board.workTitle : t.board.infoTitle}
           </h2>
           <button type="button" className="tk-btn tk-btn--icon tk-btn--ghost" aria-label={t.common.close} onClick={onClose}>
             <Icon name="x" />
@@ -406,7 +406,7 @@ export function ClosureDialog({ projectId, kind, day, existing, onClose, onSaved
         </div>
         <div className="tk-modal__body">
           <p className="tk-muted" style={{ margin: 0 }}>
-            {kind === 'pause' ? t.board.pauseText : t.board.infoText}
+            {kind === 'pause' ? t.board.pauseText : kind === 'work' ? t.board.workText : t.board.infoText}
           </p>
           <ErrorMessage>{error}</ErrorMessage>
           <label className="tk-field">
@@ -426,7 +426,7 @@ export function ClosureDialog({ projectId, kind, day, existing, onClose, onSaved
           {touching.map((closure) => (
             <div key={closure.id} className="tk-row tk-row--between">
               <span>
-                {t.board.closureHere(closure.name, closure.kind === 'pause')}
+                {t.board.closureHere(closure.name, closure.kind)}
               </span>
               <button type="button" className="tk-textbtn tk-textbtn--danger" disabled={busy} onClick={() => void run(() => api('DELETE', `/closures/${closure.id}`))}>
                 {t.board.unlink}

@@ -11,6 +11,7 @@ use App\Models\Dependency;
 use App\Models\Project;
 use App\Models\Schedule;
 use App\Models\Task;
+use App\Support\FollowUps;
 use App\Support\PlanWriter;
 use App\Support\ScheduleCalculator;
 use App\Support\ScheduleChanges;
@@ -25,6 +26,11 @@ class ImportController extends Controller
     use ScopesToOrganization;
 
     public const MAX_KILOBYTES = 96 * 1024;
+
+    /** Days of the file's calendar are taken up to this long after its last entry starts. */
+    private const CALENDAR_YEARS_AFTER = 3;
+
+    private const MAX_CALENDAR_PERIODS = 300;
 
     /** The first bytes of the binary container Microsoft Project saves .mpp files in. */
     private const OLE_MAGIC = "\xD0\xCF\x11\xE0";
@@ -73,9 +79,10 @@ class ImportController extends Controller
                 'start_date' => min(array_filter([$imported->startDate, ...array_column($imported->entries, 'file_start')]) ?: [now()->toDateString()]),
                 ...($imported->workingWeekdays === null ? [] : ['working_weekdays' => implode('', $imported->workingWeekdays)]),
             ]);
+            $dates = $this->keepCalendar($project, $imported);
             $schedule = $project->schedules()->create(['organization_id' => $membership->organization_id, 'name' => __('planning.default_schedule')]);
             $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($imported, &$dates) {
-                $dates = $this->keepFileDates($schedule, $imported, $this->write($schedule, $imported));
+                $dates = [...$dates, ...$this->keepFileDates($schedule, $imported, $this->write($schedule, $imported))];
 
                 return ['plan.imported', ['source' => 'msproject', ...$imported->counts()], null];
             });
@@ -83,6 +90,8 @@ class ImportController extends Controller
             return $project;
         });
         $project->load(['schedules', 'closures']);
+        // The new plan adds to what the organization's suggestions know. Never a reason for the import to fail.
+        rescue(fn () => FollowUps::learn($membership->organization_id), report: true);
 
         return response()->json([
             'project' => [
@@ -97,6 +106,89 @@ class ImportController extends Controller
             'imported' => $imported->counts(),
             'warnings' => [...$imported->warnings, ...$dates],
         ], 201);
+    }
+
+    /**
+     * The days of the file's calendar that differ from its week become the project's non-working
+     * periods and extra working days. Only what lies near the plan is taken: files carry holiday
+     * lists that begin many years earlier.
+     *
+     * @return list<array{code: string, detail: int}>
+     */
+    private function keepCalendar(Project $project, ImportedSchedule $imported): array
+    {
+        if ($imported->calendarExceptions === []) {
+            return [];
+        }
+        $starts = array_filter(array_column($imported->entries, 'file_start'));
+        $from = $project->start_date;
+        $until = gmdate('Y-m-d', strtotime(($starts === [] ? $from : max($starts)).' UTC') + self::CALENDAR_YEARS_AFTER * 365 * 86400);
+
+        // Day by day, so that overlapping entries of the file end up as one period. Work wins.
+        $days = [];
+        foreach ([false, true] as $working) {
+            foreach ($imported->calendarExceptions as $exception) {
+                if ($exception['working'] !== $working || $exception['to'] < $from || $exception['from'] > $until) {
+                    continue;
+                }
+                $last = strtotime(min($exception['to'], $until).' UTC');
+                for ($day = strtotime(max($exception['from'], $from).' UTC'); $day <= $last; $day += 86400) {
+                    $days[gmdate('Y-m-d', $day)] = $working;
+                }
+            }
+        }
+        ksort($days);
+        $weekdays = array_flip($project->workingWeekdays());
+        $periods = [];
+        $open = null;
+        foreach ($days as $date => $working) {
+            $worked = isset($weekdays[(int) gmdate('N', strtotime($date.' UTC'))]);
+            // A free day on a weekend, or a working day in the week, changes nothing.
+            if ($working === $worked) {
+                // A weekend inside a break keeps the break in one piece.
+                continue;
+            }
+            $kind = $working ? 'work' : 'pause';
+            if ($open !== null && $periods[$open]['kind'] === $kind && self::adjoins($periods[$open]['end_date'], $date, $weekdays, $kind)) {
+                $periods[$open]['end_date'] = $date;
+            } else {
+                $periods[] = ['kind' => $kind, 'start_date' => $date, 'end_date' => $date];
+                $open = count($periods) - 1;
+            }
+        }
+        $kept = array_slice($periods, 0, self::MAX_CALENDAR_PERIODS);
+        foreach ($kept as $period) {
+            $project->closures()->create($period + [
+                'organization_id' => $project->organization_id,
+                'name' => __($period['kind'] === 'work' ? 'planning.import.extra_working_day' : 'planning.import.non_working'),
+            ]);
+        }
+        $project->unsetRelation('closures');
+
+        $counts = array_count_values(array_column($kept, 'kind'));
+
+        return array_values(array_filter([
+            ['code' => 'calendar_free', 'detail' => $counts['pause'] ?? 0],
+            ['code' => 'calendar_work', 'detail' => $counts['work'] ?? 0],
+            ['code' => 'calendar_left_out', 'detail' => count($periods) - count($kept)],
+        ], fn (array $warning) => $warning['detail'] > 0));
+    }
+
+    /**
+     * Whether a period that ends on `$end` simply goes on with `$date`: the next day, or the next
+     * working day for a break (so that a weekend does not split it).
+     *
+     * @param  array<int, int>  $weekdays  ISO weekdays that are worked, as keys
+     */
+    private static function adjoins(string $end, string $date, array $weekdays, string $kind): bool
+    {
+        $day = strtotime($end.' UTC') + 86400;
+        $target = strtotime($date.' UTC');
+        while ($kind === 'pause' && $day < $target && ! isset($weekdays[(int) gmdate('N', $day)])) {
+            $day += 86400;
+        }
+
+        return $day === $target;
     }
 
     /**

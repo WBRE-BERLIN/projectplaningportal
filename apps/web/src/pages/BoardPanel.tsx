@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, upload, type TaskFile, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Task, type Ticket, type Trade } from '../api';
+import { api, upload, type TaskFile, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Suggestion, type Task, type Ticket, type Trade } from '../api';
 import { useAsk } from '../components/Ask';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/site';
 import { linkSlack, STAND_BADGE, standOf } from '../lib/stand';
 import { isFiltering, NO_FILTER, type TaskFilter } from '../lib/taskTree';
 import type { TaskChanges } from './PlanShared';
+import { NextSuggestions } from './PlanCheck';
 import { BaselineBar, mayReport } from './ScheduleTools';
 
 /** The panel on the right of the board: one entry (read, change, create) or the filter. */
@@ -131,6 +132,8 @@ interface EntryProps {
   changeLink: (dependency: Dependency, changes: Partial<Pick<Dependency, 'type' | 'lag_days'>>) => void;
   unlink: (dependencies: Dependency[]) => void;
   onRemove: (ids: string[]) => void;
+  /** Adds what usually follows the task, linked behind it. Without it nothing is offered. */
+  onSuggest?: (task: Task, suggestion: Suggestion) => void;
   onReports: () => void;
   onSelect: (id: string) => void;
   onClose: () => void;
@@ -523,7 +526,7 @@ function TaskTickets({ projectId, task }: { projectId: string; task: Task }) {
   );
 }
 
-function EntryView({ data, trades, task, canEdit, busy, error, reportCount, report, highlight, onHighlight, onCheck, patch, change, link, changeLink, unlink, onRemove, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
+function EntryView({ data, trades, task, canEdit, busy, error, reportCount, report, highlight, onHighlight, onCheck, patch, change, link, changeLink, unlink, onRemove, onSuggest, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
   const [wanted, setTab] = useState<'general' | 'links' | 'files'>('general');
   const files = useTaskFiles(data.id);
   const fileCount = (files.data ?? []).filter((file) => file.task_id === task.id).length;
@@ -742,6 +745,7 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
               </button>
             </div>
           )}
+          {!offer && onSuggest && canEdit && task.kind === 'task' && successors.length === 0 && <NextSuggestions task={task} busy={busy} onAdd={(suggestion) => onSuggest(task, suggestion)} />}
         </div>
       ) : tab === 'files' ? (
         <div className="tk-panel__body" data-testid="panel-files">

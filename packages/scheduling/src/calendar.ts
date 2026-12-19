@@ -29,6 +29,7 @@ export function weekday(day: number): number {
 export class WorkCalendar {
   private readonly worked: boolean[] = [];
   private readonly holidays = new Set<number>();
+  private readonly extra = new Set<number>();
   /** Day numbers of the working days found so far; position = index. */
   private readonly days: number[] = [];
   private scanned: number;
@@ -50,6 +51,13 @@ export class WorkCalendar {
       if (day === null) throw new Error('invalid_calendar');
       this.holidays.add(day);
     }
+    const extra = calendar.extraWorkingDates ?? [];
+    if (!Array.isArray(extra)) throw new Error('invalid_calendar');
+    for (const date of extra) {
+      const day = parseDay(date);
+      if (day === null) throw new Error('invalid_calendar');
+      this.extra.add(day);
+    }
     const region = calendar.holidayRegion ?? null;
     if (region !== null && !isHolidayRegion(region)) throw new Error('invalid_calendar');
     this.region = region;
@@ -66,6 +74,7 @@ export class WorkCalendar {
 
   /** Whether work happens on this day (any day, also before the project start). */
   isWorkingDay(day: number): boolean {
+    if (this.extra.has(day)) return true;
     return this.worked[weekday(day)] && !this.holidays.has(day) && !this.isPublicHoliday(day);
   }
 

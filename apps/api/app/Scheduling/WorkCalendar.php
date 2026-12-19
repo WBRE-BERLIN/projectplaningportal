@@ -16,6 +16,9 @@ final class WorkCalendar
     /** @var array<int, true> day number => closed */
     private array $holidays = [];
 
+    /** @var array<int, true> day number => worked whatever else says */
+    private array $extra = [];
+
     /** @var list<int> day numbers of the working days found so far; position = index */
     private array $days = [];
 
@@ -27,7 +30,7 @@ final class WorkCalendar
     private array $regionDays = [];
 
     /**
-     * @param  mixed  $calendar  ['workingWeekdays' => int[], 'nonWorkingDates' => string[], 'holidayRegion' => ?string]
+     * @param  mixed  $calendar  ['workingWeekdays' => int[], 'nonWorkingDates' => string[], 'holidayRegion' => ?string, 'extraWorkingDates' => string[]]
      *
      * @throws InvalidArgumentException if no weekday is worked, a date is malformed or the region is unknown
      */
@@ -51,6 +54,17 @@ final class WorkCalendar
                 throw new InvalidArgumentException('invalid_calendar');
             }
             $this->holidays[$day] = true;
+        }
+        $extra = $calendar['extraWorkingDates'] ?? [];
+        if (! is_array($extra)) {
+            throw new InvalidArgumentException('invalid_calendar');
+        }
+        foreach ($extra as $date) {
+            $day = self::parseDay($date);
+            if ($day === null) {
+                throw new InvalidArgumentException('invalid_calendar');
+            }
+            $this->extra[$day] = true;
         }
         $region = $calendar['holidayRegion'] ?? null;
         if ($region !== null && ! Holidays::isRegion($region)) {
@@ -86,6 +100,10 @@ final class WorkCalendar
     /** Whether work happens on this day (any day, also before the project start). */
     public function isWorkingDay(int $day): bool
     {
+        if (isset($this->extra[$day])) {
+            return true;
+        }
+
         return isset($this->worked[self::weekday($day)]) && ! isset($this->holidays[$day]) && ! $this->isPublicHoliday($day);
     }
 

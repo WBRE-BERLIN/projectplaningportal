@@ -6,6 +6,8 @@ import { Account } from './pages/Account';
 import { Home } from './pages/Home';
 import { InviteAccept } from './pages/InviteAccept';
 import { Login, safeNext } from './pages/Login';
+import { Library } from './pages/Library';
+import { Settings } from './pages/Settings';
 import { Members } from './pages/Members';
 import { ForgotPassword, ResetPassword } from './pages/PasswordReset';
 import { ProjectPage } from './pages/ProjectPage';
@@ -42,6 +44,8 @@ export function App() {
           <Route index element={<Home session={current} />} />
           <Route path="projekte/:projectId/:scheduleId?" element={<ProjectPage session={current} />} />
           <Route path="gewerke" element={<Trades session={current} />} />
+          <Route path="vorlagen" element={<Library session={current} />} />
+          <Route path="einstellungen" element={<Settings session={current} />} />
           <Route path="mitglieder" element={<Members />} />
           <Route path="konto" element={<Account session={current} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

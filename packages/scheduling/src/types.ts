@@ -44,6 +44,8 @@ export interface WorkCalendarInput {
   nonWorkingDates: IsoDate[];
   /** Region whose public holidays are closed too, e.g. `DE-BE`. Missing or null: none. */
   holidayRegion?: string | null;
+  /** Single days that are worked although the weekday, a holiday or a closure says otherwise. Missing: none. */
+  extraWorkingDates?: IsoDate[];
 }
 
 export interface ScheduleInput {

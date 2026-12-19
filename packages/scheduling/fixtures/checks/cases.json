@@ -1,0 +1,761 @@
+{
+  "description": "Cases for the plan check. Each case is a schedule (calculated by the engine first) with what the check needs to know about its tasks, and the findings it must give.",
+  "cases": [
+    {
+      "name": "a clean chain has nothing to report but its open start",
+      "today": "2027-02-01",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tasks": [
+        {
+          "id": "A",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "B",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "M",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "A",
+          "successorId": "B",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "2",
+          "predecessorId": "B",
+          "successorId": "M",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "code": "open_start",
+          "severity": "info",
+          "taskId": "A",
+          "otherId": null,
+          "days": null
+        }
+      ]
+    },
+    {
+      "name": "screed followed directly by flooring: the waiting time is missing; with a waiting time or enough lag it is fine",
+      "today": "2027-02-01",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tasks": [
+        {
+          "id": "G",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "Estrich",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "tradeId": "t1",
+          "waitingDaysAfter": 20
+        },
+        {
+          "id": "Boden",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 5,
+          "startNoEarlierThan": null,
+          "tradeId": "t2"
+        },
+        {
+          "id": "G2",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "Estrich2",
+          "kind": "task",
+          "parentId": "G2",
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "tradeId": "t1",
+          "waitingDaysAfter": 20
+        },
+        {
+          "id": "Trocknen",
+          "kind": "task",
+          "parentId": "G2",
+          "durationDays": 20,
+          "startNoEarlierThan": null,
+          "isWaiting": true
+        },
+        {
+          "id": "Boden2",
+          "kind": "task",
+          "parentId": "G2",
+          "durationDays": 5,
+          "startNoEarlierThan": null,
+          "tradeId": "t2"
+        },
+        {
+          "id": "G3",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "Estrich3",
+          "kind": "task",
+          "parentId": "G3",
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "tradeId": "t1",
+          "waitingDaysAfter": 20
+        },
+        {
+          "id": "Boden3",
+          "kind": "task",
+          "parentId": "G3",
+          "durationDays": 5,
+          "startNoEarlierThan": null,
+          "tradeId": "t2"
+        },
+        {
+          "id": "Ende",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "Estrich",
+          "successorId": "Boden",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "2",
+          "predecessorId": "Estrich2",
+          "successorId": "Trocknen",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "3",
+          "predecessorId": "Trocknen",
+          "successorId": "Boden2",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "4",
+          "predecessorId": "Estrich3",
+          "successorId": "Boden3",
+          "type": "FS",
+          "lagDays": 20
+        },
+        {
+          "id": "5",
+          "predecessorId": "Boden",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "6",
+          "predecessorId": "Boden2",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "7",
+          "predecessorId": "Boden3",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "code": "waiting_missing",
+          "severity": "warning",
+          "taskId": "Estrich",
+          "otherId": "Boden",
+          "days": 20
+        }
+      ]
+    },
+    {
+      "name": "work in the same group while a waiting time runs, and two trades at the same time",
+      "today": "2027-02-01",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tasks": [
+        {
+          "id": "G",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "Estrich",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "tradeId": "t1"
+        },
+        {
+          "id": "Trocknen",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 10,
+          "startNoEarlierThan": null,
+          "isWaiting": true
+        },
+        {
+          "id": "Maler",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 3,
+          "startNoEarlierThan": "2027-03-10",
+          "tradeId": "t3"
+        },
+        {
+          "id": "Elektro",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 4,
+          "startNoEarlierThan": "2027-03-11",
+          "tradeId": "t4"
+        },
+        {
+          "id": "Elektro2",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 2,
+          "startNoEarlierThan": "2027-03-11",
+          "tradeId": "t4"
+        },
+        {
+          "id": "Sanitaer",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 2,
+          "startNoEarlierThan": "2027-03-12",
+          "tradeId": "t5"
+        },
+        {
+          "id": "H",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "Woanders",
+          "kind": "task",
+          "parentId": "H",
+          "durationDays": 3,
+          "startNoEarlierThan": "2027-03-10",
+          "tradeId": "t3"
+        },
+        {
+          "id": "Ende",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "Estrich",
+          "successorId": "Trocknen",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "2",
+          "predecessorId": "Trocknen",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "3",
+          "predecessorId": "Maler",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "4",
+          "predecessorId": "Elektro",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "5",
+          "predecessorId": "Elektro2",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "6",
+          "predecessorId": "Elektro",
+          "successorId": "Sanitaer",
+          "type": "SS",
+          "lagDays": 1
+        },
+        {
+          "id": "7",
+          "predecessorId": "Sanitaer",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "8",
+          "predecessorId": "Woanders",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "code": "work_during_waiting",
+          "severity": "warning",
+          "taskId": "Maler",
+          "otherId": "Trocknen",
+          "days": null
+        },
+        {
+          "code": "work_during_waiting",
+          "severity": "warning",
+          "taskId": "Elektro",
+          "otherId": "Trocknen",
+          "days": null
+        },
+        {
+          "code": "work_during_waiting",
+          "severity": "warning",
+          "taskId": "Elektro2",
+          "otherId": "Trocknen",
+          "days": null
+        },
+        {
+          "code": "work_during_waiting",
+          "severity": "warning",
+          "taskId": "Sanitaer",
+          "otherId": "Trocknen",
+          "days": null
+        },
+        {
+          "code": "area_overlap",
+          "severity": "info",
+          "taskId": "Maler",
+          "otherId": "Elektro",
+          "days": 2
+        },
+        {
+          "code": "area_overlap",
+          "severity": "info",
+          "taskId": "Maler",
+          "otherId": "Elektro2",
+          "days": 2
+        },
+        {
+          "code": "area_overlap",
+          "severity": "info",
+          "taskId": "Maler",
+          "otherId": "Sanitaer",
+          "days": 1
+        },
+        {
+          "code": "area_overlap",
+          "severity": "info",
+          "taskId": "Elektro2",
+          "otherId": "Sanitaer",
+          "days": 1
+        }
+      ]
+    },
+    {
+      "name": "today lies in the plan: one task should be finished, one should have started, one is done, one is under way",
+      "today": "2027-03-17",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tasks": [
+        {
+          "id": "Fertig",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "progressPercent": 100
+        },
+        {
+          "id": "Halb",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "progressPercent": 50
+        },
+        {
+          "id": "Laeuft",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-15",
+          "progressPercent": 10
+        },
+        {
+          "id": "Nicht",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-15"
+        },
+        {
+          "id": "Spaeter",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-17"
+        },
+        {
+          "id": "Warten",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01",
+          "isWaiting": true
+        },
+        {
+          "id": "MS",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": "2027-03-12"
+        },
+        {
+          "id": "Ende",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "Fertig",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "2",
+          "predecessorId": "Halb",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "3",
+          "predecessorId": "Laeuft",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "4",
+          "predecessorId": "Nicht",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "5",
+          "predecessorId": "Spaeter",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "6",
+          "predecessorId": "Warten",
+          "successorId": "Ende",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "7",
+          "predecessorId": "Fertig",
+          "successorId": "MS",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "code": "finish_overdue",
+          "severity": "warning",
+          "taskId": "Halb",
+          "otherId": null,
+          "days": 8
+        },
+        {
+          "code": "finish_overdue",
+          "severity": "warning",
+          "taskId": "MS",
+          "otherId": null,
+          "days": 3
+        },
+        {
+          "code": "start_overdue",
+          "severity": "warning",
+          "taskId": "Nicht",
+          "otherId": null,
+          "days": 2
+        },
+        {
+          "code": "work_during_waiting",
+          "severity": "warning",
+          "taskId": "Halb",
+          "otherId": "Warten",
+          "days": null
+        }
+      ]
+    },
+    {
+      "name": "contractual dates: one missed, one tight, one with room, one reached",
+      "today": "2027-02-01",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tasks": [
+        {
+          "id": "A",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 10,
+          "startNoEarlierThan": "2027-03-01"
+        },
+        {
+          "id": "Zu spaet",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null,
+          "deadline": "2027-03-10"
+        },
+        {
+          "id": "Knapp",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null,
+          "deadline": "2027-03-17"
+        },
+        {
+          "id": "Luft",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null,
+          "deadline": "2027-04-30"
+        },
+        {
+          "id": "B",
+          "kind": "task",
+          "parentId": null,
+          "durationDays": 2,
+          "startNoEarlierThan": "2027-03-01",
+          "progressPercent": 100
+        },
+        {
+          "id": "Erreicht",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null,
+          "deadline": "2027-03-03",
+          "progressPercent": 100
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "A",
+          "successorId": "Zu spaet",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "2",
+          "predecessorId": "A",
+          "successorId": "Knapp",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "3",
+          "predecessorId": "A",
+          "successorId": "Luft",
+          "type": "FS",
+          "lagDays": 0
+        },
+        {
+          "id": "4",
+          "predecessorId": "B",
+          "successorId": "Erreicht",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "code": "deadline_missed",
+          "severity": "warning",
+          "taskId": "Zu spaet",
+          "otherId": null,
+          "days": 2
+        },
+        {
+          "code": "deadline_tight",
+          "severity": "info",
+          "taskId": "Knapp",
+          "otherId": null,
+          "days": 3
+        }
+      ]
+    },
+    {
+      "name": "links to entries that are not in the plan are ignored, groups are never reported, a tight limit of zero",
+      "today": "2027-02-01",
+      "projectStart": "2027-03-01",
+      "calendar": {
+        "workingWeekdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "nonWorkingDates": []
+      },
+      "tightDays": 0,
+      "tasks": [
+        {
+          "id": "G",
+          "kind": "group",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null
+        },
+        {
+          "id": "A",
+          "kind": "task",
+          "parentId": "G",
+          "durationDays": 5,
+          "startNoEarlierThan": "2027-03-01"
+        },
+        {
+          "id": "M",
+          "kind": "milestone",
+          "parentId": null,
+          "durationDays": null,
+          "startNoEarlierThan": null,
+          "deadline": "2027-03-08"
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "1",
+          "predecessorId": "A",
+          "successorId": "M",
+          "type": "FS",
+          "lagDays": 0
+        }
+      ],
+      "expected": []
+    }
+  ]
+}

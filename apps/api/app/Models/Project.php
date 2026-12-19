@@ -34,23 +34,29 @@ class Project extends Model
     /**
      * The project's work calendar in the shape the scheduling engine takes.
      *
-     * @return array{workingWeekdays: list<int>, nonWorkingDates: list<string>, holidayRegion: ?string}
+     * @return array{workingWeekdays: list<int>, nonWorkingDates: list<string>, holidayRegion: ?string, extraWorkingDates: list<string>}
      */
     public function calendar(): array
     {
-        $dates = [];
+        $dates = ['pause' => [], 'work' => []];
         foreach ($this->closures as $closure) {
             // An info period is only a note: work goes on.
-            if (($closure->kind ?? 'pause') !== 'pause') {
+            $kind = $closure->kind ?? 'pause';
+            if (! isset($dates[$kind])) {
                 continue;
             }
             $last = strtotime($closure->end_date.' UTC');
             for ($day = strtotime($closure->start_date.' UTC'); $day <= $last; $day += 86400) {
-                $dates[gmdate('Y-m-d', $day)] = true;
+                $dates[$kind][gmdate('Y-m-d', $day)] = true;
             }
         }
 
-        return ['workingWeekdays' => $this->workingWeekdays(), 'nonWorkingDates' => array_keys($dates), 'holidayRegion' => $this->holiday_region];
+        return [
+            'workingWeekdays' => $this->workingWeekdays(),
+            'nonWorkingDates' => array_keys($dates['pause']),
+            'holidayRegion' => $this->holiday_region,
+            'extraWorkingDates' => array_keys($dates['work']),
+        ];
     }
 
     /** @return array<string, mixed> */

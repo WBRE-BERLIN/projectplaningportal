@@ -40,6 +40,8 @@ export function CalendarDialog({ project, canPlan, onClose, onChanged }: { proje
   });
   const patch = (changes: Partial<Pick<Project, 'holiday_region' | 'working_weekdays'>>) => run.mutate(() => api('PATCH', `/projects/${project.id}`, changes));
 
+  const [kind, setKind] = useState<'pause' | 'work'>('pause');
+
   function toggleWeekday(weekday: number) {
     const next = project.working_weekdays.includes(weekday) ? project.working_weekdays.filter((d) => d !== weekday) : [...project.working_weekdays, weekday];
     // A calendar without any working day cannot be scheduled.
@@ -49,7 +51,7 @@ export function CalendarDialog({ project, canPlan, onClose, onChanged }: { proje
   function addClosure(event: FormEvent) {
     event.preventDefault();
     run.mutate(async () => {
-      await api('POST', `/projects/${project.id}/closures`, { name: name.trim(), start_date: from, end_date: to || from });
+      await api('POST', `/projects/${project.id}/closures`, { name: name.trim(), start_date: from, end_date: to || from, kind });
       setName('');
       setFrom('');
       setTo('');
@@ -107,6 +109,7 @@ export function CalendarDialog({ project, canPlan, onClose, onChanged }: { proje
                   <li key={closure.id}>
                     <span className="tk-grow">
                       <b>{closure.name}</b>
+                      {closure.kind !== 'pause' && <span className="tk-badge" style={{ marginLeft: 'var(--space-2)' }}>{closure.kind === 'work' ? t.calendar.kindWork : t.calendar.kindInfo}</span>}
                       <br />
                       <span className="tk-caption">
                         {closure.start_date === closure.end_date ? formatDate(closure.start_date) : `${formatDate(closure.start_date)} – ${formatDate(closure.end_date)}`}
@@ -133,6 +136,13 @@ export function CalendarDialog({ project, canPlan, onClose, onChanged }: { proje
               <label className="tk-field tk-grow" style={{ minWidth: 160 }}>
                 <span className="tk-label">{t.calendar.closureName}</span>
                 <input className="tk-input" required maxLength={255} placeholder={t.calendar.closureNamePlaceholder} value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <label className="tk-field">
+                <span className="tk-label">{t.calendar.closureKind}</span>
+                <select className="tk-input" value={kind} data-testid="closure-kind" onChange={(e) => setKind(e.target.value === 'work' ? 'work' : 'pause')}>
+                  <option value="pause">{t.calendar.kindPause}</option>
+                  <option value="work">{t.calendar.kindWork}</option>
+                </select>
               </label>
               <label className="tk-field">
                 <span className="tk-label">{t.calendar.from}</span>

@@ -31,7 +31,7 @@ const LETTER = 6.4;
  * on the right. All dates come from the engine on the server; dragging only sends a new start
  * date, duration or link and then reloads.
  */
-export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, userId }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void; userId: string }) {
+export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, userId, showTask }: { scheduleId: string; canEdit: boolean; filter: TaskFilter; baselineId: string | null; onBaseline: (id: string | null) => void; userId: string; showTask?: { id: string; n: number } | null }) {
   const { schedule, trades, error, setError, busy, change, patch, link, create, remove, changeLink, unlink, history, undo, redo } = usePlan(scheduleId, baselineId);
   const client = useQueryClient();
   const reports = useReports(scheduleId).data ?? [];
@@ -51,6 +51,16 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
   const scroller = useRef<HTMLDivElement>(null);
   // The entry the member asked to be shown (from the warning about a contractual date).
   const [flash, setFlash] = useState<string | null>(null);
+  // Asked for from outside (plan check).
+  useEffect(() => {
+    if (!showTask) return;
+    setDraft(null);
+    setSelected(showTask.id);
+    setEditing(false);
+    setPanel(true);
+    setFlash(showTask.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+  }, [showTask?.n]);
   useEffect(() => {
     if (!flash) return;
     scroller.current?.querySelector(`[data-task="${flash}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
@@ -276,6 +286,16 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       changeLink={changeLink}
       unlink={unlink}
       onRemove={removeEntries}
+      onSuggest={(task, suggestion) =>
+        create(
+          [{ ref: 'next', parent: task.parent_id, kind: 'task', name: suggestion.name, duration_days: Math.max(1, suggestion.duration_days), is_waiting: suggestion.is_waiting, trade_id: suggestion.is_waiting ? null : suggestion.trade_id }],
+          [{ predecessor: task.id, successor: 'next', type: suggestion.link_type, lag_days: suggestion.lag_days }],
+          (ids) => {
+            setSelected(ids.next);
+            setFlash(ids.next);
+          },
+        )
+      }
       onReports={() => setReporting(true)}
       onSelect={(id) => {
         show(id);

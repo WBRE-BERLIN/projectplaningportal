@@ -189,8 +189,8 @@ export interface Closure {
   /** First and last closed day, `YYYY-MM-DD`. */
   start_date: string;
   end_date: string;
-  /** "pause": no work. "info": only a note in the calendar. */
-  kind: 'pause' | 'info';
+  /** "pause": no work. "info": only a note in the calendar. "work": worked although it is a weekend, a holiday or inside a pause. */
+  kind: 'pause' | 'info' | 'work';
 }
 
 /** The work calendar of a project. */
@@ -281,7 +281,7 @@ export interface ScheduleData {
   version: number;
   project: { id: string; name: string; number: string | null; start_date: string } & ProjectCalendar;
   /** The work calendar in the shape the scheduling engine takes. */
-  calendar: { workingWeekdays: number[]; nonWorkingDates: string[]; holidayRegion: string | null };
+  calendar: { workingWeekdays: number[]; nonWorkingDates: string[]; holidayRegion: string | null; extraWorkingDates?: string[] };
   tasks: Task[];
   dependencies: Dependency[];
   /** Progress of every entry in percent; a group's follows from what is below it. */
@@ -455,6 +455,27 @@ export interface Sequence {
   default_duration: number;
   items: SequenceItem[];
   links: { id: string; predecessor_id: string; successor_id: string; type: DependencyType; lag_days: number }[];
+}
+
+/** What usually follows a task with a certain name. */
+export interface Suggestion {
+  /** Null for an entry of the standard list. */
+  id: string | null;
+  /** own: entered here; learned: counted from the organization's plans; standard: Takto's list. */
+  source: 'own' | 'learned' | 'standard';
+  /** The task before, as a name; names are compared without place, number and brackets. */
+  after_name: string;
+  name: string;
+  trade_id: string | null;
+  link_type: DependencyType;
+  lag_days: number;
+  duration_days: number;
+  is_waiting: boolean;
+  /** An own entry that only says: do not offer this. */
+  hidden: boolean;
+  /** Learned: how often the pair was found, and in how many projects. */
+  uses: number;
+  projects: number;
 }
 
 /** One entry of a bulk create: `ref` names it for parents and links of the same request. */

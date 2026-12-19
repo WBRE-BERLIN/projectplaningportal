@@ -34,6 +34,21 @@ final class MppReader
 
     private const PROP_DAYS_PER_MONTH = 37753743;
 
+    /** The week a calendar falls back on, in the layout of a calendar's own data. */
+    private const PROP_CALENDAR_HOURS = 37753736;
+
+    private const PROP_CALENDAR_NAME = 37748750;
+
+    /** Kinds of data a calendar keeps with its texts. */
+    private const CALENDAR_NAME = 1;
+
+    private const CALENDAR_DATA = 8;
+
+    /** Seven days of 60 bytes each, Sunday first; the exceptions follow. */
+    private const CALENDAR_WEEK_SIZE = 420;
+
+    private const CALENDAR_EXCEPTION_SIZE = 92;
+
     /** Numbers of the task fields, as the file's field map names them. */
     private const F_NAME = 14;
 
@@ -107,6 +122,14 @@ final class MppReader
     /** @var list<RawLink> */
     public array $links = [];
 
+    /**
+     * The project's calendar: the working days of its week, Monday first, and its own exceptions.
+     * Null when the file's calendars cannot be read.
+     *
+     * @var array{weekdays: list<bool>, exceptions: list<array{from: string, to: string, working: bool}>}|null
+     */
+    public ?array $calendar = null;
+
     /** @throws InvalidImportFile */
     public function __construct(string $bytes)
     {
@@ -133,7 +156,14 @@ final class MppReader
         $this->startDate = isset($this->props[self::PROP_START]) ? $this->date($this->props[self::PROP_START], 0) : null;
 
         $this->fieldMap();
-        $this->readTasks(preg_match('/Microsoft.Project.(\d+)\.0/', $format, $m) === 1 ? (int) $m[1] : 16);
+        $application = preg_match('/Microsoft.Project.(\d+)\.0/', $format, $m) === 1 ? (int) $m[1] : 16;
+        $this->readTasks($application);
+        try {
+            $this->readCalendar($application);
+        } catch (InvalidImportFile) {
+            // The plan itself was read; it goes on without the file's calendar.
+            $this->calendar = null;
+        }
     }
 
     /** @return array<int, string> */
@@ -378,6 +408,138 @@ final class MppReader
         }
     }
 
+    /** The calendar the project names as its own, with the days it leaves to its base calendar filled in. */
+    private function readCalendar(int $application): void
+    {
+        $dir = self::DIR.'/TBkndCal/';
+        foreach (['VarMeta', 'Var2Data', 'FixedMeta', 'FixedData'] as $stream) {
+            if (! $this->file->has($dir.$stream)) {
+                return;
+            }
+        }
+        [$varOffsets] = $this->varMeta($this->file->stream($dir.'VarMeta'));
+        $var = $this->file->stream($dir.'Var2Data');
+        $meta = $this->fixedMeta($this->file->stream($dir.'FixedMeta'), fn () => 10);
+        $data = $this->fixedData($meta, $this->file->stream($dir.'FixedData'), 12);
+        [$idAt, $baseAt] = $application > 14 ? [8, 0] : [0, 4];
+
+        $fallbackData = $this->props[self::PROP_CALENDAR_HOURS] ?? null;
+        // Without anything said: Monday to Friday.
+        $fallback = $this->calendarWeek($fallbackData, [false, true, true, true, true, true, false]);
+
+        /** @var array<int, array{base: ?int, name: ?string, days: list<?bool>, exceptions: list<array{from: string, to: string, working: bool}>}> $calendars */
+        $calendars = [];
+        foreach ($data as $block) {
+            if (strlen($block) < 12) {
+                continue;
+            }
+            $id = self::i32($block, $idAt);
+            $base = self::i32($block, $baseAt);
+            if ($id <= 0 || isset($calendars[$id])) {
+                continue;
+            }
+            $own = $this->varBytes($var, $varOffsets, $id, self::CALENDAR_DATA);
+            $isBase = $base <= 0 || $base === $id;
+            if ($isBase) {
+                $own ??= $fallbackData;
+            }
+            $calendars[$id] = [
+                'base' => $isBase ? null : $base,
+                'name' => $this->string($var, $varOffsets, $id, self::CALENDAR_NAME),
+                // A base calendar takes the fallback for a day it leaves open, a derived one asks its base.
+                'days' => $own === null ? ($isBase ? $fallback : array_fill(0, 7, null)) : $this->calendarWeek($own, $base <= 0 ? $fallback : null),
+                'exceptions' => $own === null ? [] : $this->calendarExceptions($own),
+            ];
+        }
+        // A derived calendar without its base does not count.
+        foreach ($calendars as $id => $calendar) {
+            if ($calendar['base'] !== null && ($calendars[$calendar['base']]['name'] ?? null) === null) {
+                unset($calendars[$id]);
+            }
+        }
+        if ($calendars === []) {
+            return;
+        }
+
+        $wanted = isset($this->props[self::PROP_CALENDAR_NAME]) ? $this->text($this->props[self::PROP_CALENDAR_NAME]) : null;
+        $chosen = null;
+        foreach ([$wanted, 'Standard'] as $name) {
+            foreach ($calendars as $id => $calendar) {
+                if ($chosen === null && $name !== null && $calendar['name'] !== null && mb_strtolower($calendar['name']) === mb_strtolower($name)) {
+                    $chosen = $id;
+                }
+            }
+        }
+        $chosen ??= array_key_first($calendars);
+
+        $weekdays = [];
+        // The file's week begins on Sunday.
+        foreach ([1, 2, 3, 4, 5, 6, 0] as $day) {
+            $at = $chosen;
+            $working = null;
+            for ($steps = 0; $steps < 20 && $at !== null && isset($calendars[$at]) && $working === null; $steps++) {
+                $working = $calendars[$at]['days'][$day];
+                $at = $calendars[$at]['base'];
+            }
+            $weekdays[] = $working ?? ($day !== 0 && $day !== 6);
+        }
+        $this->calendar = ['weekdays' => $weekdays, 'exceptions' => $calendars[$chosen]['exceptions']];
+    }
+
+    /**
+     * Which days of the week are worked; null for a day the calendar leaves open and nothing fills.
+     *
+     * @param  list<bool>|null  $fallback
+     * @return list<?bool> Sunday first
+     */
+    private function calendarWeek(?string $data, ?array $fallback): array
+    {
+        $days = [];
+        for ($day = 0; $day < 7; $day++) {
+            $at = $day * 60;
+            if ($data === null || $at + 4 > strlen($data) || self::u16($data, $at) === 1) {
+                $days[] = $fallback[$day] ?? null;
+            } else {
+                // Worked when the day has hours.
+                $days[] = self::u16($data, $at + 2) > 0;
+            }
+        }
+
+        return $days;
+    }
+
+    /**
+     * The exceptions behind a calendar's week: 92 bytes each, then the name.
+     *
+     * @return list<array{from: string, to: string, working: bool}> by date
+     */
+    private function calendarExceptions(string $data): array
+    {
+        $exceptions = [];
+        $length = strlen($data);
+        $count = $length >= self::CALENDAR_WEEK_SIZE + 2 ? self::u16($data, self::CALENDAR_WEEK_SIZE) : 0;
+        $at = self::CALENDAR_WEEK_SIZE + 4;
+        for ($i = 0; $i < $count && $at + self::CALENDAR_EXCEPTION_SIZE <= $length; $i++) {
+            $from = self::u16($data, $at);
+            $to = self::u16($data, $at + 2);
+            // A rule that repeats (every year, every second week …) names its first and last day here,
+            // not the days it means: over more than one day it is left out rather than read as one long break.
+            $kind = self::u16($data, $at + 72);
+            $repeats = $kind >= 2 && $kind <= 7 && ! ($kind === 7 && self::u16($data, $at + 76) === 1);
+            if ($from !== 0xFFFF && $to !== 0xFFFF && $from <= $to && ! ($repeats && $from < $to)) {
+                $exceptions[] = ['from' => $this->day($from), 'to' => $this->day($to), 'working' => self::u16($data, $at + 14) !== 0];
+            }
+            $name = self::i32($data, $at + 88);
+            if ($name < 0 || $name > $length) {
+                break;
+            }
+            $at += self::CALENDAR_EXCEPTION_SIZE + $name + (4 - $name % 4) % 4;
+        }
+        usort($exceptions, fn (array $a, array $b) => [$a['from'], $a['to']] <=> [$b['from'], $b['to']]);
+
+        return $exceptions;
+    }
+
     /**
      * @param  callable(int, int): int  $itemSize  from the bytes after the header and the count the header names
      * @return list<string>
@@ -458,6 +620,18 @@ final class MppReader
     /** @param  array<int, array<int, int>>  $offsets */
     private function string(string $var, array $offsets, int $uid, int $field): ?string
     {
+        $raw = $this->varBytes($var, $offsets, $uid, $field);
+
+        return $raw === null ? null : $this->text($raw);
+    }
+
+    /**
+     * The bytes kept for one field of one item.
+     *
+     * @param  array<int, array<int, int>>  $offsets
+     */
+    private function varBytes(string $var, array $offsets, int $uid, int $field): ?string
+    {
         $offset = $offsets[$uid][$field] ?? null;
         if ($offset === null || $offset < 0 || $offset + 4 > strlen($var)) {
             return null;
@@ -466,7 +640,13 @@ final class MppReader
         if ($size < 0 || $offset + 4 + $size > strlen($var)) {
             return null;
         }
-        $raw = substr($var, $offset + 4, $size - ($size % 2));
+
+        return substr($var, $offset + 4, $size);
+    }
+
+    private function text(string $raw): ?string
+    {
+        $raw = substr($raw, 0, strlen($raw) - (strlen($raw) % 2));
         // Up to the first zero character.
         for ($end = 0; $end + 1 < strlen($raw); $end += 2) {
             if ($raw[$end] === "\0" && $raw[$end + 1] === "\0") {
@@ -531,7 +711,12 @@ final class MppReader
             return null;
         }
 
-        return gmdate('Y-m-d', gmmktime(0, 0, 0, 12, 31, 1983) + $days * 86400);
+        return $this->day($days);
+    }
+
+    private function day(int $sinceEpoch): string
+    {
+        return gmdate('Y-m-d', gmmktime(0, 0, 0, 12, 31, 1983) + $sinceEpoch * 86400);
     }
 
     private static function u16(string $bytes, int $at): int
