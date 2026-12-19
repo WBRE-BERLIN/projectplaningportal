@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Task, type Ticket, type Trade } from '../api';
+import { api, upload, type TaskFile, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Task, type Ticket, type Trade } from '../api';
+import { useAsk } from '../components/Ask';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
 import { formatDateTime } from '../lib/site';
@@ -118,6 +119,8 @@ interface EntryProps {
   report: StatusReport | undefined;
   /** Is everything that is not linked with the entry faded on the board? */
   highlight: boolean;
+  /** Confirms or rejects the completion notice of a company. */
+  onCheck: (task: Task, accept: boolean) => void;
   onHighlight: (on: boolean) => void;
   patch: (task: Task, changes: TaskChanges) => void;
   change: (action: () => Promise<unknown>) => void;
@@ -378,6 +381,81 @@ function LinkCard({ dependency, other, path, slack, canEdit, onChange, onRemove,
   );
 }
 
+/** Every file of a schedule; the panel shows those of one entry and counts them on the tab. */
+function useTaskFiles(scheduleId: string) {
+  return useQuery({ queryKey: ['files', scheduleId], queryFn: async () => (await api<{ files: TaskFile[] }>('GET', `/schedules/${scheduleId}/files`)).files });
+}
+
+function fileSize(bytes: number): string {
+  return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** The files attached to one entry: open, attach, remove. */
+function TaskFiles({ scheduleId, task, canEdit }: { scheduleId: string; task: Task; canEdit: boolean }) {
+  const client = useQueryClient();
+  const ask = useAsk();
+  const picker = useRef<HTMLInputElement>(null);
+  const files = useTaskFiles(scheduleId);
+  const refresh = () => client.invalidateQueries({ queryKey: ['files', scheduleId] });
+  const add = useMutation({
+    mutationFn: async (list: File[]) => {
+      for (const file of list) {
+        const form = new FormData();
+        form.append('file', file);
+        await upload(`/tasks/${task.id}/files`, form);
+      }
+    },
+    onSettled: refresh,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => api('DELETE', `/task-files/${id}`), onSettled: refresh });
+  const mine = (files.data ?? []).filter((file) => file.task_id === task.id);
+  return (
+    <div className="tk-stack" style={{ gap: 'var(--space-3)' }}>
+      {ask.element}
+      {(add.isError || remove.isError) && <ErrorMessage>{add.isError ? t.board.fileRefused : t.errors.unknown}</ErrorMessage>}
+      {mine.length === 0 && <span className="tk-muted">{t.board.noFiles}</span>}
+      {mine.map((file) => (
+        <div key={file.id} className="tk-file" data-testid="file">
+          <Icon name={file.mime.startsWith('image/') ? 'camera' : 'paste'} />
+          <span className="tk-file__text">
+            <a href={`/api/task-files/${file.id}`} target="_blank" rel="noreferrer">
+              {file.name}
+            </a>
+            <span className="tk-caption">{t.board.fileMeta(fileSize(file.size), file.author ?? t.reports.unknownAuthor, formatDateTime(file.created_at))}</span>
+          </span>
+          {canEdit && (
+            <button type="button" className="tk-textbtn tk-textbtn--danger" disabled={remove.isPending} onClick={async () => (await ask.confirm(t.board.removeFileTitle(file.name), t.board.removeFile)) && remove.mutate(file.id)}>
+              {t.board.removeFile}
+            </button>
+          )}
+        </div>
+      ))}
+      {canEdit && (
+        <>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+            data-testid="file-input"
+            onChange={(event) => {
+              const list = Array.from(event.target.files ?? []);
+              if (list.length > 0) add.mutate(list);
+              event.target.value = '';
+            }}
+          />
+          <button type="button" className="tk-btn" style={{ alignSelf: 'flex-start' }} disabled={add.isPending} onClick={() => picker.current?.click()}>
+            <Icon name="plus" />
+            {add.isPending ? t.board.uploading : t.board.addFile}
+          </button>
+          <span className="tk-caption">{t.board.fileHint}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The tickets that belong to one entry, and a line to add one. */
 function TaskTickets({ projectId, task }: { projectId: string; task: Task }) {
   const client = useQueryClient();
@@ -425,8 +503,10 @@ function TaskTickets({ projectId, task }: { projectId: string; task: Task }) {
   );
 }
 
-function EntryView({ data, trades, task, canEdit, busy, error, reportCount, report, highlight, onHighlight, patch, change, link, changeLink, unlink, onRemove, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
-  const [wanted, setTab] = useState<'general' | 'links'>('general');
+function EntryView({ data, trades, task, canEdit, busy, error, reportCount, report, highlight, onHighlight, onCheck, patch, change, link, changeLink, unlink, onRemove, onReports, onSelect, onClose, onEdit }: EntryProps & { task: Task; onEdit: (editing: boolean) => void }) {
+  const [wanted, setTab] = useState<'general' | 'links' | 'files'>('general');
+  const files = useTaskFiles(data.id);
+  const fileCount = (files.data ?? []).filter((file) => file.task_id === task.id).length;
   const [sub, setSub] = useState<'steps' | 'tickets'>('steps');
   const dates = data.computed.tasks[task.id];
   const isGroup = task.kind === 'group';
@@ -476,6 +556,10 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
           <button role="tab" aria-selected={tab === 'links'} data-testid="tab-links" onClick={() => setTab('links')}>
             {t.board.tabLinks}
             <span className="tk-ptabs__count">{predecessors.length + successors.length}</span>
+          </button>
+          <button role="tab" aria-selected={tab === 'files'} data-testid="tab-files" onClick={() => setTab('files')}>
+            {t.board.tabFiles}
+            <span className="tk-ptabs__count">{fileCount}</span>
           </button>
         </div>
       )}
@@ -567,8 +651,22 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
                   </span>
                 </>
               )}
+              {stand === 'finished' && canEdit && (
+                <div className="tk-stand__check" data-testid="stand-check">
+                  <strong>{t.board.checkTitle}</strong>
+                  <div className="tk-row tk-row--between">
+                    <button className="tk-textbtn" disabled={busy} data-testid="check-reject" onClick={() => onCheck(task, false)}>
+                      {t.board.checkReject}
+                    </button>
+                    <button className="tk-btn tk-btn--primary" disabled={busy} data-testid="check-accept" onClick={() => onCheck(task, true)}>
+                      <Icon name="check" />
+                      {t.board.checkAccept}
+                    </button>
+                  </div>
+                </div>
+              )}
               {reports ? (
-                <button className="tk-btn tk-btn--primary tk-stand__btn" disabled={busy} data-testid="panel-report" onClick={onReports}>
+                <button className={'tk-btn tk-stand__btn' + (stand === 'finished' && canEdit ? '' : ' tk-btn--primary')} disabled={busy} data-testid="panel-report" onClick={onReports}>
                   {t.board.newStand}
                 </button>
               ) : (
@@ -616,6 +714,10 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
               </button>
             </div>
           )}
+        </div>
+      ) : tab === 'files' ? (
+        <div className="tk-panel__body" data-testid="panel-files">
+          <TaskFiles scheduleId={data.id} task={task} canEdit={canEdit} />
         </div>
       ) : (
         <div className="tk-panel__body" data-testid="panel-links">

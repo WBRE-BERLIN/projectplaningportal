@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Session, type Trade } from '../api';
 import { CommitInput } from '../components/CommitInput';
@@ -10,6 +11,7 @@ const COLORS = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** The organization's trades: name, colour and the waiting time that usually follows their work. */
 export function Trades({ session }: { session: Session }) {
+  const ask = useAsk();
   const rights = planningRights(session);
   const client = useQueryClient();
   const [name, setName] = useState('');
@@ -44,6 +46,7 @@ export function Trades({ session }: { session: Session }) {
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-4)', maxWidth: 980 }}>
+      {ask.element}
       <div>
         <h1 className="tk-h">{t.trades.title}</h1>
         <p className="tk-muted" style={{ margin: 0 }}>
@@ -168,7 +171,7 @@ export function Trades({ session }: { session: Session }) {
                         aria-label={`${t.trades.remove}: ${trade.name}`}
                         title={t.trades.remove}
                         disabled={run.isPending}
-                        onClick={() => window.confirm(t.trades.confirmRemove(trade.name)) && run.mutate(() => api('DELETE', `/trades/${trade.id}`))}
+                        onClick={async () => (await ask.confirm(t.trades.remove + '?', t.trades.remove, t.trades.confirmRemove(trade.name))) && run.mutate(() => api('DELETE', `/trades/${trade.id}`))}
                       >
                         <Icon name="trash" />
                       </button>

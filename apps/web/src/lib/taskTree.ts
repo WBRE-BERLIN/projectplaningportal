@@ -102,3 +102,22 @@ export function filterTasks(tasks: Task[], computed: Record<string, ComputedTask
   }
   return visible;
 }
+
+/**
+ * Where a row lands when it is dropped on another one: before or after it among its siblings, or
+ * into it as the first entry. Null when that is no move (same place) or not possible (onto itself
+ * or into something below itself). `position` counts the siblings without the row that moves.
+ */
+export function rowDropTarget(tasks: Pick<Task, 'id' | 'parent_id' | 'position'>[], draggedId: string, targetId: string, where: 'before' | 'after' | 'into'): { parent_id: string | null; position: number } | null {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const dragged = byId.get(draggedId);
+  const target = byId.get(targetId);
+  if (!dragged || !target) return null;
+  for (let at: string | null = targetId; at; at = byId.get(at)?.parent_id ?? null) if (at === draggedId) return null;
+  const siblingsOf = (parent: string | null) => tasks.filter((task) => task.parent_id === parent).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const parent_id = where === 'into' ? target.id : target.parent_id;
+  const others = siblingsOf(parent_id).filter((task) => task.id !== draggedId);
+  const position = where === 'into' ? 0 : others.findIndex((task) => task.id === targetId) + (where === 'after' ? 1 : 0);
+  if (dragged.parent_id === parent_id && siblingsOf(parent_id).findIndex((task) => task.id === draggedId) === position) return null;
+  return { parent_id, position };
+}

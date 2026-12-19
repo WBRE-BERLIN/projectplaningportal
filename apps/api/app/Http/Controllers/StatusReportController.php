@@ -55,12 +55,20 @@ class StatusReportController extends Controller
         $text = trim((string) ($data['text'] ?? ''));
         $progress = isset($data['progress_percent']) ? (int) $data['progress_percent'] : null;
         $files = $request->file('photos', []);
-        abort_if($text === '' && ($data['reason'] ?? null) === null && ($data['state'] ?? null) === null && $progress === null && $files === [], 422, 'invalid_report');
+        $state = $data['state'] ?? null;
+        // A company that reports its work done does not close it: that is a notice for the planners to check.
+        if (! $membership->role->canEditTasks() && $progress === 100) {
+            $state = 'finished';
+        }
+        if ($state === 'finished') {
+            $progress = 100;
+        }
+        abort_if($text === '' && ($data['reason'] ?? null) === null && $state === null && $progress === null && $files === [], 422, 'invalid_report');
         abort_if($progress !== null && $task->kind === TaskKind::Milestone && ! in_array($progress, [0, 100], true), 422, 'invalid_progress');
 
         $stored = [];
         try {
-            [$report] = $this->changes->apply($schedule, $request->user(), function () use ($task, $schedule, $request, $data, $text, $progress, $files, &$stored) {
+            [$report] = $this->changes->apply($schedule, $request->user(), function () use ($task, $schedule, $request, $data, $text, $progress, $state, $files, &$stored) {
                 $report = StatusReport::create([
                     'organization_id' => $schedule->organization_id,
                     'project_id' => $schedule->project_id,
@@ -69,7 +77,7 @@ class StatusReportController extends Controller
                     'user_id' => $request->user()->id,
                     'text' => $text === '' ? null : $text,
                     'reason' => $data['reason'] ?? null,
-                    'state' => $data['state'] ?? null,
+                    'state' => $state,
                     'progress_percent' => $progress,
                 ]);
                 foreach ($files as $file) {

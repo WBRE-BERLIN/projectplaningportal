@@ -1,4 +1,5 @@
 import { formatDay, parseDay, weekday } from '@takto/scheduling';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { api, type Dependency, type DependencyType, type NewEntry, type NewLink, type Task } from '../api';
 import { ConfirmDialog } from '../components/Confirm';
@@ -8,7 +9,7 @@ import { buildAreas, cardStatus, weeklyLoad, type AreaRow, type CardStatus } fro
 import { isoWeek, linkPathAt, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Anchor } from '../lib/gantt';
 import { isLocal, withTheirWaits } from '../lib/localPlan';
 import { latestReports, STAND_COLOR, standOf, STANDS } from '../lib/stand';
-import { buildRows, filterTasks, isFiltering, type TaskFilter } from '../lib/taskTree';
+import { buildRows, filterTasks, isFiltering, rowDropTarget, type TaskFilter } from '../lib/taskTree';
 import { COLOR_MODES, EntryPanel, FilterPanel, type ColorMode, type Draft } from './BoardPanel';
 import { BoardScale, ClosureDialog, HoverCard, LinkEditor, Menu, PlanBar, Popover, SCALE_HEIGHT, ShortcutsDialog, ZOOM_MAX, ZOOM_MIN, ZoomSlider, type MenuEntry } from './BoardParts';
 import { SequencesDialog, VersionsDialog } from './PlanExtras';
@@ -67,7 +68,8 @@ interface Props {
  */
 export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, baselineId, onBaseline, more, right, planning, onPlanning, onLeavePlanning, onProjectChanged }: Props) {
   const plan = usePlan(scheduleId, baselineId);
-  const { schedule, trades, error, setError, busy, change, patch, patchMany, link, create, remove, changeLink, unlink, moveTo, history, undo, redo } = plan;
+  const client = useQueryClient();
+  const { schedule, trades, error, setError, busy, change, patch, patchMany, link, create, remove, changeLink, unlink, moveTo, history, undo, redo, act, removeTasks, restoreTasks } = plan;
   const reports = useReports(scheduleId).data ?? [];
   const { canUndo, canRedo } = useSyncExternalStore(history.subscribe, history.snapshot);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -87,6 +89,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const [linkPop, setLinkPop] = useState<{ id: string; x: number; y: number } | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [rowDrop, setRowDrop] = useState<{ id: string; left: number; width: number; y: number } | null>(null);
   const [tip, setTip] = useState<{ id: string; x: number; top: number; bottom: number } | null>(null);
   const tipTimer = useRef<number | undefined>(undefined);
   const hideTip = () => {
@@ -430,11 +433,17 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   }
   /** A new level above the row: the row goes into a new area that takes its place. */
   function indentRow(group: Task) {
+    const index = treeRows.get(group.id)?.index ?? group.position;
     create([{ ref: 'level', parent: group.parent_id, kind: 'group', name: t.board.newLevel }], [], (ids) => {
-      change(async () => {
-        await api('POST', `/tasks/${ids.level}/move`, { parent_id: group.parent_id, position: group.position });
-        await api('POST', `/tasks/${group.id}/move`, { parent_id: ids.level, position: 0 });
-      });
+      // The new level and the move are one step: taking it back puts the row where it was and removes the level.
+      act(
+        async () => {
+          await api('POST', `/tasks/${ids.level}/move`, { parent_id: group.parent_id, position: index });
+          await api('POST', `/tasks/${group.id}/move`, { parent_id: ids.level, position: 0 });
+        },
+        () => api('POST', `/tasks/${group.id}/move`, { parent_id: group.parent_id, position: index }),
+        2,
+      );
       setRowSel(ids.level);
       setRenaming(ids.level);
     });
@@ -442,11 +451,19 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
   /** Takes a level out: what is in the row moves up to where the row was, then the row goes. */
   function outdentRow(group: Task) {
     const children = tasks.filter((task) => task.parent_id === group.id).sort((a, b) => a.position - b.position);
-    change(async () => {
-      let position = group.position;
-      for (const child of children) await api('POST', `/tasks/${child.id}/move`, { parent_id: group.parent_id, position: ++position });
-      await api('DELETE', `/tasks/${group.id}`);
-    });
+    const index = treeRows.get(group.id)?.index ?? group.position;
+    act(
+      async () => {
+        let position = index;
+        for (const child of children) await api('POST', `/tasks/${child.id}/move`, { parent_id: group.parent_id, position: ++position });
+        await removeTasks([group.id]);
+      },
+      async () => {
+        await restoreTasks([group.id]);
+        await api('POST', `/tasks/${group.id}/move`, { parent_id: group.parent_id, position: index });
+        for (const [at, child] of children.entries()) await api('POST', `/tasks/${child.id}/move`, { parent_id: group.id, position: at });
+      },
+    );
     setRowSel(null);
   }
   function deleteRow(group: Task) {
@@ -464,7 +481,48 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
     if (!row) return;
     const position = row.index + step;
     if (position < 0 || position >= row.siblings.length) return;
-    change(() => api('POST', `/tasks/${group.id}/move`, { parent_id: group.parent_id, position }));
+    placeRow(group, group.parent_id, position);
+  }
+  /** Puts a row somewhere else among the rows; can be taken back. */
+  function placeRow(group: Task, parent_id: string | null, position: number) {
+    const index = treeRows.get(group.id)?.index ?? group.position;
+    act(
+      () => api('POST', `/tasks/${group.id}/move`, { parent_id, position }),
+      () => api('POST', `/tasks/${group.id}/move`, { parent_id: group.parent_id, position: index }),
+    );
+  }
+  /** Dragging a row by its name: a line shows where it lands (upper or lower half of the row under the pointer; the lower half of an open level puts it inside). */
+  function beginRowDrag(event: ReactPointerEvent<HTMLElement>, group: Task) {
+    if (!canEdit || event.button !== 0 || renaming || visible !== null || (event.target as HTMLElement).closest('button, input')) return;
+    const startY = event.clientY;
+    let target: { parent_id: string | null; position: number } | null = null;
+    let active = false;
+    const onMove = (move: PointerEvent) => {
+      if (!active && Math.abs(move.clientY - startY) < 6) return;
+      active = true;
+      const element = (document.elementFromPoint(move.clientX, move.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-row]');
+      const row = element ? rows.find((other) => other.key === element.dataset.row) : undefined;
+      target = null;
+      if (element && row?.group) {
+        const box = element.getBoundingClientRect();
+        const lower = move.clientY > box.top + box.height / 2;
+        const where = !lower ? 'before' : row.hasAreas && !row.collapsed ? 'into' : 'after';
+        target = rowDropTarget(tasks, group.id, row.group.id, where);
+        if (target) {
+          setRowDrop({ id: group.id, left: box.left + (where === 'into' ? 28 : 0), width: box.width - (where === 'into' ? 28 : 0), y: lower ? box.bottom : box.top });
+          return;
+        }
+      }
+      setRowDrop({ id: group.id, left: 0, width: 0, y: 0 });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setRowDrop(null);
+      if (active && target) placeRow(group, target.parent_id, target.position);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   }
   function jump(row: AreaRow, end: 'first' | 'last') {
     const element = scroller.current;
@@ -822,7 +880,8 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                 return (
                   <div
                     key={row.key}
-                    className={'tk-pb__row' + level}
+                    className={'tk-pb__row' + level + (rowDrop && group && rowDrop.id === group.id ? ' is-dragged' : '')}
+                    onPointerDown={(event) => group && beginRowDrag(event, group)}
                     style={{ height: place?.height, paddingLeft: 10 + row.depth * 18 }}
                     data-row={row.key}
                     aria-selected={rowSel === row.key}
@@ -1251,6 +1310,13 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
               report={panelTask ? latest.get(panelTask.id) : undefined}
               highlight={panelTask !== null && focus === panelTask.id}
               onHighlight={(on) => setFocus(on && panelTask ? panelTask.id : null)}
+              onCheck={(task, accept) =>
+                change(async () => {
+                  // Confirming is a report of its own, so the history shows who checked. Rejecting sets the work back a little and names rework.
+                  await api('POST', `/tasks/${task.id}/reports`, accept ? { state: 'on_track', progress_percent: 100, text: t.board.checkAccepted } : { state: 'delay', reason: 'rework', progress_percent: task.kind === 'milestone' ? 0 : 90, text: t.board.checkRejected });
+                  await client.invalidateQueries({ queryKey: ['reports', scheduleId] });
+                })
+              }
               patch={patch}
               change={change}
               link={link}
@@ -1359,6 +1425,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
           if (!task) return null;
           return <HoverCard task={task} trade={task.trade_id ? tradeOf.get(task.trade_id) : undefined} dates={computed.tasks[task.id]} done={progress[task.id] ?? 0} stand={standFor(task)} variance={baseline ? (baseline.tasks[task.id]?.finish_variance_days ?? null) : undefined} x={tip.x} top={tip.top} bottom={tip.bottom} />;
         })()}
+      {rowDrop && rowDrop.width > 0 && <div className="tk-pb__dropline" style={{ left: rowDrop.left, width: rowDrop.width, top: rowDrop.y - 1 }} />}
       {legendAt && (
         <Popover x={legendAt.x} y={legendAt.y} title={t.board.legend} onClose={() => setLegendAt(null)}>
           <div className="tk-standlegend">

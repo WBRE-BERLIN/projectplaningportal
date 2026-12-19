@@ -51,6 +51,24 @@ export class History {
     this.changed();
   }
 
+  /**
+   * Makes one step of the newest `count`: taken back newest first, made again oldest first.
+   * For an action that needed several recorded changes, e.g. a new level and the rows moved into it.
+   */
+  join(count: number): void {
+    if (count < 2 || this.past.length < count) return;
+    const steps = this.past.splice(-count);
+    this.past.push({
+      undo: async () => {
+        for (const step of [...steps].reverse()) await step.undo();
+      },
+      redo: async () => {
+        for (const step of steps) await step.redo();
+      },
+    });
+    this.changed();
+  }
+
   /** Forgets every step: after the plan was replaced as a whole, the old steps no longer fit. */
   clear(): void {
     this.past = [];

@@ -218,9 +218,20 @@ export function usePlan(scheduleId: string, baselineId: string | null = null) {
       history.record({ undo: () => go(task.parent_id, start_date === undefined ? undefined : task.start_date), redo: () => go(parent_id, start_date) });
     });
   };
+  /** Several calls to the server as one step that can be taken back; `join` merges it with the steps recorded just before. */
+  const act = (redo: () => Promise<unknown>, undo: () => Promise<unknown>, join = 1) => {
+    run.mutate(async () => {
+      await redo();
+      history.record({ undo, redo });
+      history.join(join);
+    });
+  };
   return {
     schedule,
     trades,
+    act,
+    removeTasks,
+    restoreTasks,
     error,
     setError,
     busy: run.isPending,

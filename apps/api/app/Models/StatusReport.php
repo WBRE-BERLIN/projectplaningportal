@@ -18,8 +18,11 @@ class StatusReport extends Model
     /** What can hold the work up. */
     public const REASONS = ['weather', 'material', 'staff', 'predecessor', 'planning', 'rework', 'other'];
 
-    /** How the work stands: as planned, late but going on, or stopped. */
-    public const STATES = ['on_track', 'delay', 'disruption'];
+    /**
+     * How the work stands: as planned, late but going on, or stopped. `finished` is a company saying
+     * it is done (Fertigmeldung); the work counts as complete once someone who edits the plan reports after it.
+     */
+    public const STATES = ['on_track', 'delay', 'disruption', 'finished'];
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

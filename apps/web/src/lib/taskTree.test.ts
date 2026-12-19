@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../api';
-import { buildRows, filterTasks, isFiltering, moveTargets, NO_FILTER } from './taskTree';
+import { buildRows, filterTasks, isFiltering, moveTargets, NO_FILTER, rowDropTarget } from './taskTree';
 
 function task(id: string, parent_id: string | null, position: number, kind: Task['kind'] = 'task'): Task {
   return { id, parent_id, kind, name: id, position, start_date: null, duration_days: null, is_contractual: false, is_waiting: false, trade_id: null, progress_percent: 0, color: null, is_end: false, workers: null, steps: [], sequence_id: null };
@@ -86,5 +86,31 @@ describe('filterTasks', () => {
   it('matches a group by name only when nothing else is asked for', () => {
     expect([...(filterTasks(tasks, computed, { ...NO_FILTER, text: 'g2' }) ?? [])].sort()).toEqual(['g', 'g2']);
     expect(filterTasks(tasks, computed, { text: 'g2', trade: 'none', critical: false })?.size).toBe(0);
+  });
+});
+
+describe('rowDropTarget', () => {
+  const rows = [
+    { id: 'a', parent_id: null, position: 0 },
+    { id: 'b', parent_id: null, position: 1 },
+    { id: 'c', parent_id: null, position: 2 },
+    { id: 'b1', parent_id: 'b', position: 0 },
+    { id: 'b2', parent_id: 'b', position: 1 },
+  ];
+  it('counts the place without the row that moves', () => {
+    expect(rowDropTarget(rows, 'a', 'c', 'after')).toEqual({ parent_id: null, position: 2 });
+    expect(rowDropTarget(rows, 'a', 'c', 'before')).toEqual({ parent_id: null, position: 1 });
+    expect(rowDropTarget(rows, 'c', 'a', 'before')).toEqual({ parent_id: null, position: 0 });
+  });
+  it('moves into another level', () => {
+    expect(rowDropTarget(rows, 'a', 'b', 'into')).toEqual({ parent_id: 'b', position: 0 });
+    expect(rowDropTarget(rows, 'a', 'b1', 'after')).toEqual({ parent_id: 'b', position: 1 });
+    expect(rowDropTarget(rows, 'b2', 'a', 'after')).toEqual({ parent_id: null, position: 1 });
+  });
+  it('refuses a drop that changes nothing, onto itself or into its own rows', () => {
+    expect(rowDropTarget(rows, 'a', 'b', 'before')).toBeNull();
+    expect(rowDropTarget(rows, 'b', 'a', 'after')).toBeNull();
+    expect(rowDropTarget(rows, 'b', 'b', 'after')).toBeNull();
+    expect(rowDropTarget(rows, 'b', 'b1', 'before')).toBeNull();
   });
 });

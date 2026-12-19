@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useAsk } from '../components/Ask';
 import { api, type ScheduleData, type Task, type Trade } from '../api';
 import { Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
@@ -110,11 +111,12 @@ export function VarianceBadge({ days, baselineFinish }: { days: number | null | 
  */
 export function BaselineBar({ schedule, onSelect, run }: { schedule: ScheduleData; onSelect: (id: string | null) => void; run: (action: () => Promise<unknown>) => void }) {
   const { baseline, baselines, access } = schedule;
+  const ask = useAsk();
   if (baselines.length === 0 && !access.can_plan) return null;
   const variance = baseline?.finish_variance_days;
 
-  function freeze() {
-    const name = window.prompt(t.baseline.namePrompt, t.baseline.defaultName(formatDate(new Date().toISOString().slice(0, 10))))?.trim();
+  async function freeze() {
+    const name = await ask.prompt(t.baseline.namePrompt, t.baseline.defaultName(formatDate(new Date().toISOString().slice(0, 10))), t.baseline.freeze);
     if (!name) return;
     run(async () => {
       await api('POST', `/schedules/${schedule.id}/baselines`, { name });
@@ -123,8 +125,8 @@ export function BaselineBar({ schedule, onSelect, run }: { schedule: ScheduleDat
     });
   }
 
-  function remove() {
-    if (!baseline || !window.confirm(t.baseline.confirmDelete(baseline.name))) return;
+  async function remove() {
+    if (!baseline || !(await ask.confirm(t.baseline.confirmDelete(baseline.name), t.baseline.delete))) return;
     run(async () => {
       await api('DELETE', `/baselines/${baseline.id}`);
       onSelect(null);
@@ -133,6 +135,7 @@ export function BaselineBar({ schedule, onSelect, run }: { schedule: ScheduleDat
 
   return (
     <div className="tk-row">
+      {ask.element}
       {baseline && (
         <>
           <select className="tk-input" style={{ width: 'auto' }} aria-label={t.baseline.label} value={baseline.id} onChange={(e) => onSelect(e.target.value)}>

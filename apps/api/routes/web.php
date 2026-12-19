@@ -17,6 +17,7 @@ use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SequenceController;
 use App\Http\Controllers\StatusReportController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskFileController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TradeController;
 use App\Http\Middleware\RequireOrganization;
@@ -82,6 +83,10 @@ Route::prefix('api')->group(function () {
             Route::post('/tasks/{taskId}/reports', [StatusReportController::class, 'store']);
             Route::delete('/reports/{id}', [StatusReportController::class, 'destroy']);
             Route::get('/report-photos/{id}', [StatusReportController::class, 'photo']);
+            Route::get('/schedules/{scheduleId}/files', [TaskFileController::class, 'index']);
+            Route::post('/tasks/{taskId}/files', [TaskFileController::class, 'store']);
+            Route::get('/task-files/{id}', [TaskFileController::class, 'show']);
+            Route::delete('/task-files/{id}', [TaskFileController::class, 'destroy']);
             Route::get('/projects/{projectId}/tickets', [TicketController::class, 'index']);
             Route::post('/projects/{projectId}/tickets', [TicketController::class, 'store']);
             Route::patch('/tickets/{id}', [TicketController::class, 'update']);
