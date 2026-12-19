@@ -32,6 +32,17 @@ export const importWarnings: Record<string, (n: number) => string> = {
   task_calendars: (n) => count(n, '1 Vorgang hatte einen eigenen Kalender. In Takto gilt der Kalender des Projekts.', '{n} Vorgänge hatten einen eigenen Kalender. In Takto gilt der Kalender des Projekts.'),
   notes_ignored: (n) => count(n, '1 Notiz an einem Vorgang wurde nicht übernommen.', '{n} Notizen an Vorgängen wurden nicht übernommen.'),
   custom_fields_ignored: (n) => count(n, '1 Wert in einem benutzerdefinierten Feld wurde nicht übernommen.', '{n} Werte in benutzerdefinierten Feldern wurden nicht übernommen.'),
+  links_of_begun_work: (n) =>
+    count(n, '1 Verknüpfung an einem bereits begonnenen Vorgang widersprach dessen Terminen und wurde ausgelassen.', '{n} Verknüpfungen an bereits begonnenen Vorgängen widersprachen deren Terminen und wurden ausgelassen.') +
+    ' Begonnene Vorgänge stehen so wie in der Datei.',
+  dates_kept: (n) =>
+    count(n, '1 Vorgang hat den Termin aus der Datei als frühesten Anfang bekommen, weil Takto ihn sonst früher gelegt hätte.', '{n} Vorgänge haben den Termin aus der Datei als frühesten Anfang bekommen, weil Takto sie sonst früher gelegt hätte.') +
+    ' Der früheste Anfang lässt sich am Vorgang wieder entfernen.',
+  dates_later: (n) =>
+    count(n, '1 Vorgang liegt in Takto später als in der Datei, weil seine Verknüpfungen das verlangen.', '{n} Vorgänge liegen in Takto später als in der Datei, weil ihre Verknüpfungen das verlangen.') +
+    ' In MS Project waren sie meist manuell geplant. Bitte prüfen Sie diese Termine.',
+  mpp_not_read: () =>
+    'Aus .mpp-Dateien liest Takto Vorgänge, Gliederung, Dauern, Fortschritt und Verknüpfungen. Kalender, Ressourcen, Basispläne und eigene Felder der Datei werden nicht gelesen – bitte stellen Sie den Kalender unter „Mehr › Kalender“ ein.',
   baselines_ignored: (n) => count(n, '1 Vorgang hatte einen Basisplan. Er wurde nicht übernommen.', '{n} Vorgänge hatten einen Basisplan. Er wurde nicht übernommen.') + ' Legen Sie in Takto einen neuen Basisplan an.',
 };
 
@@ -44,7 +55,7 @@ export const importer = {
   open: 'Aus MS Project importieren',
   intro: 'Aus der Datei entsteht ein neues Projekt mit einem Terminplan. Bestehende Projekte bleiben, wie sie sind.',
   file: 'Datei',
-  fileHint: 'XML-Format von Microsoft Project (*.xml), höchstens 20 MB.',
+  fileHint: 'Projektdatei (*.mpp, ab Project 2010) oder XML-Format (*.xml) von Microsoft Project, höchstens 96 MB.',
   name: 'Name des Projekts',
   nameHint: 'Leer lassen, um den Titel aus der Datei zu übernehmen.',
   submit: 'Importieren',
@@ -52,9 +63,7 @@ export const importer = {
   discard: 'Verwerfen',
   takenOver: 'Übernommen werden Sammelvorgänge, Vorgänge, Meilensteine, Dauern, Verknüpfungen mit Versatz, Fortschritt und die Arbeitstage der Woche. Was Takto nicht kennt, wird nach dem Import aufgelistet.',
   mpp: {
-    title: 'Sie haben nur eine .mpp-Datei?',
-    selected: 'Das ist eine .mpp-Datei. Dieses Format kann Takto nicht lesen – bitte speichern Sie den Plan zuerst als XML:',
-    text: 'Das Format .mpp kann Takto nicht lesen. Speichern Sie den Plan in MS Project als XML:',
+    selected: 'So geht es trotzdem – speichern Sie den Plan in MS Project als XML:',
     steps: ['Öffnen Sie die .mpp-Datei in Microsoft Project.', 'Wählen Sie „Datei › Speichern unter“.', 'Stellen Sie als Dateityp „XML-Format (*.xml)“ ein und speichern Sie.', 'Wählen Sie hier die gespeicherte .xml-Datei aus.'],
     noProject: 'Kein MS Project zur Hand? Bitten Sie die Person, die den Plan erstellt hat, um die XML-Datei.',
   },
@@ -71,12 +80,15 @@ export const importer = {
     open: 'Projekt öffnen',
   },
   errors: {
-    mpp_not_supported: 'Das Format .mpp kann Takto nicht lesen. Bitte speichern Sie den Plan in MS Project als XML.',
-    invalid_import_file: 'Diese Datei ist keine XML-Datei aus MS Project. Bitte speichern Sie den Plan in MS Project unter „Datei › Speichern unter“ mit dem Dateityp „XML-Format (*.xml)“.',
+    mpp_not_supported: 'Diese .mpp-Datei kann Takto nicht lesen.',
+    mpp_old_format: 'Diese Datei stammt aus Project 2007 oder älter. Takto liest .mpp-Dateien ab Project 2010.',
+    mpp_password: 'Diese Datei ist mit einem Kennwort geschützt. Bitte speichern Sie sie in MS Project ohne Kennwort oder als XML.',
+    invalid_mpp_file: 'Diese Datei lässt sich nicht lesen. Sie ist beschädigt oder keine Projektdatei von MS Project.',
+    invalid_import_file: 'Diese Datei ist keine Datei aus MS Project. Möglich sind .mpp (ab Project 2010) und das XML-Format (*.xml).',
     empty_import_file: 'Die Datei enthält keine Vorgänge.',
     dependency_cycle: 'Die Verknüpfungen in der Datei laufen im Kreis. Bitte lösen Sie den Kreis in MS Project auf und importieren Sie erneut.',
     invalid_dependency: 'Der Plan in der Datei lässt sich nicht berechnen. Bitte prüfen Sie die Verknüpfungen in MS Project.',
-    upload_too_large: 'Die Datei ist zu groß. Möglich sind höchstens 20 MB.',
-    file: 'Die Datei konnte nicht hochgeladen werden. Möglich sind XML-Dateien bis 20 MB.',
+    upload_too_large: 'Die Datei ist zu groß. Möglich sind höchstens 96 MB.',
+    file: 'Die Datei konnte nicht hochgeladen werden. Möglich sind Dateien bis 96 MB.',
   } as Record<string, string>,
 };

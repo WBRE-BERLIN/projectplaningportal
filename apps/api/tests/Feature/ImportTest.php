@@ -224,20 +224,23 @@ class ImportTest extends TestCase
 
         $calculator = app(ScheduleCalculator::class);
         $computed = (array) $calculator->present($calculator->calculate($schedule))['tasks'];
-        // Bodenplatte Mon 1 to Fri 5 March (Saturdays are worked), two days of lag, then the walls.
+        // Bodenplatte Mon 1 to Fri 5 March (Saturdays are worked), two days of lag: Takto would start
+        // the walls on the 9th. The file shows the 10th, and the file's dates stand.
         $this->assertSame('2027-03-01', $computed[$tasks['Bodenplatte']->id]['early_start']);
-        $this->assertSame('2027-03-09', $computed[$tasks['Wände EG']->id]['early_start']);
+        $this->assertSame('2027-03-10', $computed[$tasks['Wände EG']->id]['early_start']);
+        $this->assertSame('2027-03-10', $tasks['Wände EG']->start_date);
+        $this->assertContains('dates_kept', array_column($response->json('warnings'), 'code'));
         $this->assertSame('2027-05-28', $computed[$tasks['Übergabe an den Bauherrn']->id]['early_start']);
 
         $this->actingAs($this->planner)->send($this->fixture(), 'plan.xml', ['name' => 'Kita, zweiter Versuch'])->assertCreated()->assertJsonPath('project.name', 'Kita, zweiter Versuch');
         $this->assertSame(2, Project::query()->where('organization_id', $this->org->id)->count());
     }
 
-    public function test_binary_project_files_and_broken_files_are_refused(): void
+    public function test_broken_files_are_refused(): void
     {
         $this->actingAs($this->planner);
-        $this->send("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 64), 'plan.xml')->assertStatus(422)->assertJsonPath('message', 'mpp_not_supported');
-        $this->send($this->fixture(), 'Plan.MPP')->assertStatus(422)->assertJsonPath('message', 'mpp_not_supported');
+        $this->send("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 64), 'plan.xml')->assertStatus(422)->assertJsonPath('message', 'invalid_mpp_file');
+        $this->send($this->fixture(), 'Plan.MPP')->assertStatus(422)->assertJsonPath('message', 'invalid_mpp_file');
         $this->send('<Project><Tasks>')->assertStatus(422)->assertJsonPath('message', 'invalid_import_file');
         $this->send('<?xml version="1.0"?><!DOCTYPE Project [<!ENTITY x SYSTEM "file:///etc/passwd">]><Project><Title>&x;</Title><Tasks/></Project>')
             ->assertStatus(422)->assertJsonPath('message', 'invalid_import_file');

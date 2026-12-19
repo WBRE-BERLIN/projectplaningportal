@@ -15,7 +15,8 @@ export interface ImportResult {
   warnings: { code: string; detail: number }[];
 }
 
-const isMpp = (file: File | null) => file !== null && /\.(mpp|mpt)$/i.test(file.name);
+/** A .mpp file Takto could not read (older than Project 2010, password, damaged): the way over XML helps. */
+const MPP_REFUSALS = ['mpp_old_format', 'mpp_password', 'invalid_mpp_file', 'mpp_not_supported'];
 
 /** What to do with a file Takto cannot read: save it as XML in Microsoft Project. */
 function MppHowTo({ lead }: { lead: string }) {
@@ -63,8 +64,8 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
   }, [busy, onClose]);
 
   const code = run.error instanceof ApiError ? (run.error.fields.file ? 'file' : run.error.code) : run.error ? 'unknown' : null;
-  const refusedMpp = code === 'mpp_not_supported';
-  const error = code === null || refusedMpp ? null : (text.errors[code] ?? errorText(code));
+  const refusedMpp = code !== null && MPP_REFUSALS.includes(code);
+  const error = code === null ? null : (text.errors[code] ?? errorText(code));
   const result = run.data;
 
   if (result) {
@@ -130,7 +131,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         style={{ maxWidth: 560, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          if (file && !isMpp(file)) run.mutate();
+          if (file) run.mutate();
         }}
       >
         <div className="tk-modal__head">
@@ -151,7 +152,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
               className="tk-input"
               type="file"
               required
-              accept=".xml,.mpp,application/xml,text/xml"
+              accept=".xml,.mpp,.mpt,application/xml,text/xml"
               disabled={busy}
               data-testid="import-file"
               onChange={(event) => {
@@ -161,9 +162,8 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
             />
             <span className="tk-hint">{text.fileHint}</span>
           </label>
-          {isMpp(file) || refusedMpp ? (
-            <MppHowTo lead={text.mpp.selected} />
-          ) : (
+          {refusedMpp && <MppHowTo lead={text.mpp.selected} />}
+          {!refusedMpp && (
             <>
               <label className="tk-field">
                 <span className="tk-label">{text.name}</span>
@@ -173,10 +173,6 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
               <p className="tk-hint" style={{ margin: 0 }}>
                 {text.takenOver}
               </p>
-              <details>
-                <summary>{text.mpp.title}</summary>
-                <MppHowTo lead={text.mpp.text} />
-              </details>
             </>
           )}
           <ErrorMessage>{error}</ErrorMessage>
@@ -185,7 +181,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
           <button type="button" className="tk-btn" disabled={busy} onClick={onClose}>
             {text.discard}
           </button>
-          <button className="tk-btn tk-btn--primary" disabled={busy || file === null || isMpp(file) || refusedMpp}>
+          <button className="tk-btn tk-btn--primary" disabled={busy || file === null || refusedMpp}>
             {busy ? text.running : text.submit}
           </button>
         </div>

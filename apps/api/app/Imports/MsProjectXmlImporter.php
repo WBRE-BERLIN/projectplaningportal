@@ -54,6 +54,7 @@ class MsProjectXmlImporter
         // A link gives its successor the date; without one the start of the file stands.
         $follows = array_flip(array_column($links, 'successor'));
         foreach ($entries as $ref => &$entry) {
+            $entry['file_start'] = $entry['kind'] === 'group' ? null : ($starts[$ref] ?? null);
             if ($entry['kind'] !== 'group' && $entry['start_date'] === null && ! isset($follows[$ref])) {
                 $entry['start_date'] = $starts[$ref] ?? null;
             }
