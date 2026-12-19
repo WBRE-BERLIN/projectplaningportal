@@ -1,3 +1,4 @@
+import { locale } from '../i18n/lang';
 import type { ComputedTask, Task } from '../api';
 
 export interface TaskRow {
@@ -88,11 +89,11 @@ export function isFiltering(filter: TaskFilter): boolean {
  */
 export function filterTasks(tasks: Task[], computed: Record<string, ComputedTask | undefined>, filter: TaskFilter): Set<string> | null {
   if (!isFiltering(filter)) return null;
-  const text = filter.text.trim().toLocaleLowerCase('de');
+  const text = filter.text.trim().toLocaleLowerCase(locale);
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const visible = new Set<string>();
   for (const task of tasks) {
-    if (text !== '' && !task.name.toLocaleLowerCase('de').includes(text)) continue;
+    if (text !== '' && !task.name.toLocaleLowerCase(locale).includes(text)) continue;
     if (task.kind === 'group' && (filter.trade !== '' || filter.critical)) continue;
     if (filter.trade !== '' && (filter.trade === 'none' ? task.trade_id !== null : task.trade_id !== filter.trade)) continue;
     if (filter.critical && !computed[task.id]?.critical) continue;

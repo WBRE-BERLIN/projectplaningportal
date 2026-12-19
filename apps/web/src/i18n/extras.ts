@@ -1,5 +1,8 @@
+import { extras as extrasEn } from './en/extras';
+import { pick } from './lang';
+import { extras as extrasTr } from './tr/extras';
 /** Texts for saved plan states, sequences and the planning mode. Mounted into `t.extras`. */
-export const extras = {
+export const extrasDe = {
   versions: {
     title: 'Plan wiederherstellen',
     intro: 'Takto hält den Plan während der Arbeit selbst fest, höchstens alle 15 Minuten. Wichtige Stände können Sie zusätzlich mit einem Namen sichern.',
@@ -128,3 +131,5 @@ export const extras = {
     goLiveConfirm: 'Live schalten',
   },
 };
+
+export const extras = pick({ de: extrasDe, en: extrasEn, tr: extrasTr });

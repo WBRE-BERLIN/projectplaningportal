@@ -1,3 +1,4 @@
+import { locale } from '../i18n/lang';
 import type { Sequence, Suggestion } from '../api';
 import { layoutPackages } from './sequence';
 
@@ -13,7 +14,7 @@ export interface SuggestionGroup {
 }
 
 /** Names are compared without regard to case and outer spaces. */
-const fold = (text: string) => text.trim().toLocaleLowerCase('de');
+const fold = (text: string) => text.trim().toLocaleLowerCase(locale);
 
 /** Whether an entry belongs to a filter. A hidden entry counts as hidden only, never as "own". */
 export function inFilter(suggestion: Suggestion, filter: SuggestionFilter): boolean {
@@ -57,7 +58,7 @@ export function groupSuggestions(list: Suggestion[]): SuggestionGroup[] {
   }
   return [...groups.values()]
     .map((group) => ({ ...group, items: [...group.items.filter((item) => !item.hidden), ...group.items.filter((item) => item.hidden)] }))
-    .sort((a, b) => a.after.localeCompare(b.after, 'de', { sensitivity: 'base' }));
+    .sort((a, b) => a.after.localeCompare(b.after, locale, { sensitivity: 'base' }));
 }
 
 /** A key for a row: own and learned entries have an id, standard ones only their names. */

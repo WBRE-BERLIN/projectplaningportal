@@ -1,5 +1,8 @@
+import { projectTexts as projectTextsEn } from './en/projects';
+import { pick } from './lang';
+import { projectTexts as projectTextsTr } from './tr/projects';
 /** Texts of the project overview with tiles. Kept apart from `de.ts`; mount as `t.tiles` when convenient. */
-export const projectTexts = {
+export const projectTextsDe = {
   viewLabel: 'Darstellung',
   viewTiles: 'Kacheln',
   viewList: 'Liste',
@@ -24,3 +27,5 @@ export const projectTexts = {
   imageInvalid: 'Dieses Bild kann nicht verwendet werden. Möglich sind JPEG, PNG oder WebP bis 8 MB.',
   imageFailed: 'Das Bild konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',
 };
+
+export const projectTexts = pick({ de: projectTextsDe, en: projectTextsEn, tr: projectTextsTr });

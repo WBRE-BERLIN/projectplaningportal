@@ -1,8 +1,11 @@
+import { locale } from '../i18n/lang';
 import { useMutation } from '@tanstack/react-query';
 import { HOLIDAY_REGIONS, holidaysOf, isHolidayRegion } from '@takto/scheduling';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Project } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
+import { Tip } from '../components/Help';
+import { helpTexts } from '../i18n/help';
 import { errorText, formatDate, t } from '../i18n/de';
 
 /** Region select shared by the project form and the calendar. Empty value: no public holidays. */
@@ -11,7 +14,7 @@ export function RegionSelect({ value, onChange, disabled }: { value: string; onC
     <select className="tk-input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">{t.calendar.noRegion}</option>
       {[...HOLIDAY_REGIONS]
-        .sort((a, b) => t.calendar.regions[a].localeCompare(t.calendar.regions[b], 'de'))
+        .sort((a, b) => t.calendar.regions[a].localeCompare(t.calendar.regions[b], locale))
         .map((region) => (
           <option key={region} value={region}>
             {t.calendar.regions[region]}
@@ -138,7 +141,10 @@ export function CalendarDialog({ project, canPlan, onClose, onChanged }: { proje
                 <input className="tk-input" required maxLength={255} placeholder={t.calendar.closureNamePlaceholder} value={name} onChange={(e) => setName(e.target.value)} />
               </label>
               <label className="tk-field">
-                <span className="tk-label">{t.calendar.closureKind}</span>
+                <span className="tk-label">
+                  {t.calendar.closureKind}
+                  <Tip text={helpTexts.tips.closureKind} topic="calendar" />
+                </span>
                 <select className="tk-input" value={kind} data-testid="closure-kind" onChange={(e) => setKind(e.target.value === 'work' ? 'work' : 'pause')}>
                   <option value="pause">{t.calendar.kindPause}</option>
                   <option value="work">{t.calendar.kindWork}</option>

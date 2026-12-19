@@ -1,9 +1,12 @@
+import { checks as checksEn } from './en/checks';
+import { pick } from './lang';
+import { checks as checksTr } from './tr/checks';
 import type { CheckCode } from '@takto/scheduling';
 
 const days = (n: number) => (n === 1 ? '1 Arbeitstag' : `${n} Arbeitstage`);
 
 /** Texts for the plan check, the suggestions for the next task and the settings. Mounted into `t.checks`. */
-export const checks = {
+export const checksDe = {
   open: 'Plan prüfen',
   title: 'Planprüfung',
   intro: 'Takto sieht den Plan durch und nennt, was auffällt. Geändert wird dabei nichts. Ein Klick auf einen Eintrag zeigt ihn im Plan.',
@@ -80,10 +83,8 @@ export const checks = {
     tightUnit: 'Arbeitstagen Luft',
     warning: 'Warnung',
     info: 'Hinweis',
-    languageTitle: 'Sprache',
-    language: 'Takto ist zurzeit auf Deutsch. Englisch und Türkisch folgen mit dem nächsten Release.',
-    helpTitle: 'Hilfe',
-    help: 'Eine Hilfe mit Suche und Erklärungen zu jeder Seite folgt mit dem nächsten Release. Die Tastaturkürzel stehen im Plan unter „Mehr › Tastaturkürzel“.',
     saved: 'Gespeichert',
   },
 };
+
+export const checks = pick({ de: checksDe, en: checksEn, tr: checksTr });

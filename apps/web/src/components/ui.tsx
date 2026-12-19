@@ -1,3 +1,4 @@
+import { lang, LANG_NAMES, LANGS, setLang } from '../i18n/lang';
 import type { ReactNode } from 'react';
 import type { Role, Trade } from '../api';
 import { t } from '../i18n/de';
@@ -128,6 +129,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
       <div className="tk-card" style={{ padding: 'var(--space-6)', width: '100%', maxWidth: 444 }}>
         <div className="tk-login">{children}</div>
       </div>
+      <LangSwitch />
     </main>
   );
 }
@@ -138,5 +140,18 @@ export function TradeChip({ trade }: { trade: Trade }) {
     <span className="tk-trade" style={{ ['--c' as string]: `var(--trade-${trade.color})` }}>
       {trade.name}
     </span>
+  );
+}
+
+/** The language of the interface, each named in its own words. Changing it reloads the page. */
+export function LangSwitch() {
+  return (
+    <div className="tk-lang" role="group" aria-label="Sprache · Language · Dil" data-testid="lang-switch">
+      {LANGS.map((code) => (
+        <button key={code} type="button" className="tk-textbtn" lang={code} aria-pressed={code === lang} onClick={() => setLang(code)}>
+          {LANG_NAMES[code]}
+        </button>
+      ))}
+    </div>
   );
 }

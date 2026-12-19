@@ -1,0 +1,85 @@
+import type { importerDe } from '../importer';
+
+/** Turkish texts for the import of a plan from Microsoft Project. */
+
+/** One sentence per warning code of the server (`MsProjectXmlImporter::WARNINGS`); `n` is how many it is about. */
+export const importWarnings: Record<string, (n: number) => string> = {
+  durations_rounded: (n) => `${n} süre tam iş günü değildi ve yukarı yuvarlandı.`,
+  elapsed_durations: (n) => `${n} süre takvim günü olarak verilmişti. Takto bunları iş gününe çevirdi (7 takvim günü = bir çalışma haftası).`,
+  milestone_durations: (n) => `${n} kilometre taşının süresi vardı. Takto’da kilometre taşının süresi olmaz.`,
+  promoted_to_group: (n) => `${n} iş kaleminin alt iş kalemleri vardı ve artık özet iş kalemidir.`,
+  names_shortened: (n) => `${n} tanım 255 karakterden uzundu ve kısaltıldı.`,
+  constraints_ignored: (n) => `${n} kısıtlama (örn. “Şu tarihte başlamalı”) alınmadı.` + ' Takto yalnızca “Şu tarihten önce başlamaz” kısıtlamasını tanır.',
+  deadlines_ignored: (n) => `İş kalemlerindeki ${n} son tarih alınmadı.` + ' Takto’da sözleşme tarihleri yalnızca kilometre taşlarında bulunur.',
+  manual_tasks: (n) => `Elle planlanmış ${n} iş kalemi artık otomatik hesaplanıyor.`,
+  inactive_tasks: (n) => `Etkin olmayan ${n} iş kalemi atlandı.`,
+  recurring_tasks: (n) => `${n} iş kalemi yinelenen bir görev dizisine ait. Takto dizinin kendisini tanımaz.`,
+  external_tasks: (n) => `Başka bir projeden gelen ${n} iş kalemi atlandı.`,
+  links_to_groups: (n) => `Özet iş kalemlerindeki ${n} bağlantı atlandı.` + ' Lütfen içlerindeki iş kalemlerini doğrudan bağlayın.',
+  links_unknown: (n) => `${n} bağlantı planda bulunmayan bir iş kalemini gösteriyordu ve atlandı.`,
+  links_external: (n) => `Başka bir projeye giden ${n} bağlantı atlandı.`,
+  links_duplicate: (n) => `Yinelenen ${n} bağlantı atlandı.`,
+  lag_rounded: (n) => `${n} öteleme tam iş günü değildi ve yuvarlandı.`,
+  lag_percent: (n) => `Yüzde olarak verilmiş ${n} öteleme alınmadı. İlgili bağlantıların artık ötelemesi yok.`,
+  lag_elapsed: (n) => `${n} öteleme takvim günü olarak verilmişti. Takto bunları iş gününe çevirdi.`,
+  resources_ignored: (n) => `${n} kaynak alınmadı.` + ' Bunun yerine iş kalemlerine iş kolları atayın.',
+  assignments_ignored: (n) => `${n} kaynak ataması alınmadı.`,
+  calendar_free: (n) => `Dosyanın takviminden ${n} çalışılmayan dönem alındı.` + ' Bunlar “Diğer › Takvim” altındadır.',
+  calendar_work: (n) => `Dosyanın takviminden ${n} özel çalışma günü alındı.` + ' Bu günlerde, normalde boş olmalarına rağmen çalışılır.',
+  calendar_left_out: (n) => `Dosyanın takvimindeki ${n} istisna, sayıları çok fazla olduğu için alınmadı.` + ' Lütfen takvimi “Diğer › Takvim” altında kontrol edin.',
+  calendar_exceptions: (n) => `Takvimdeki ${n} yinelenen istisna alınmadı.` + ' Lütfen eyaleti ve çalışılmayan dönemleri “Diğer › Takvim” altında ayarlayın.',
+  task_calendars: (n) => `${n} iş kaleminin kendine ait takvimi vardı. Takto’da projenin takvimi geçerlidir.`,
+  notes_ignored: (n) => `İş kalemlerindeki ${n} not alınmadı.`,
+  custom_fields_ignored: (n) => `Özel alanlardaki ${n} değer alınmadı.`,
+  links_of_begun_work: (n) => `Başlamış iş kalemlerindeki ${n} bağlantı, bunların tarihleriyle çelişiyordu ve atlandı.` + ' Başlamış iş kalemleri dosyadaki gibi duruyor.',
+  dates_kept: (n) => `${n} iş kalemi, Takto aksi hâlde daha erkene yerleştireceği için, dosyadaki tarihi en erken başlangıç olarak aldı.` + ' En erken başlangıç, iş kaleminden yeniden kaldırılabilir.',
+  dates_later: (n) => `${n} iş kalemi, bağlantıları bunu gerektirdiği için Takto’da dosyadakinden daha geç bir tarihte.` + ' MS Project’te bunlar çoğunlukla elle planlanmıştı. Lütfen bu tarihleri kontrol edin.',
+  mpp_not_read: () =>
+    'Takto, .mpp dosyalarından iş kalemlerini, hiyerarşiyi, süreleri, ilerlemeyi ve bağlantıları okur. Dosyanın takvimleri, kaynakları, temel planları ve özel alanları okunmaz – lütfen takvimi “Diğer › Takvim” altında ayarlayın.',
+  baselines_ignored: (n) => `${n} iş kaleminin temel planı vardı. Temel plan alınmadı.` + ' Takto’da yeni bir temel plan oluşturun.',
+};
+
+export const unknownWarning = (code: string, detail: number): string => `Dosyanın bir bölümü alınmadı (${code}: ${detail}).`;
+
+export const importer: typeof importerDe = {
+  title: 'MS Project’ten içe aktar',
+  open: 'MS Project’ten içe aktar',
+  intro: 'Dosyadan, bir iş programı içeren yeni bir proje oluşur. Mevcut projeler olduğu gibi kalır.',
+  file: 'Dosya',
+  fileHint: 'Microsoft Project proje dosyası (*.mpp, Project 2010 ve sonrası) veya XML biçimi (*.xml), en çok 96 MB.',
+  name: 'Projenin adı',
+  nameHint: 'Başlığı dosyadan almak için boş bırakın.',
+  submit: 'İçe aktar',
+  running: 'İçe aktarılıyor …',
+  discard: 'Vazgeç',
+  takenOver: 'Özet iş kalemleri, iş kalemleri, kilometre taşları, süreler, ötelemeli bağlantılar, ilerleme ve haftanın iş günleri alınır. Takto’nun tanımadıkları içe aktarmadan sonra listelenir.',
+  mpp: {
+    selected: 'Yine de şöyle olur – planı MS Project’te XML olarak kaydedin:',
+    steps: ['.mpp dosyasını Microsoft Project’te açın.', '“Dosya › Farklı Kaydet” seçeneğini seçin.', 'Dosya türü olarak “XML Biçimi (*.xml)” seçin ve kaydedin.', 'Kaydedilen .xml dosyasını burada seçin.'],
+    noProject: 'Elinizde MS Project yok mu? Planı hazırlayan kişiden XML dosyasını isteyin.',
+  },
+  done: {
+    title: 'İçe aktarma tamamlandı',
+    text: (project: string) => `“${project}” projesi oluşturuldu.`,
+    groups: (n: number) => `${n} özet iş kalemi`,
+    tasks: (n: number) => `${n} iş kalemi`,
+    milestones: (n: number) => `${n} kilometre taşı`,
+    links: (n: number) => `${n} bağlantı`,
+    warnings: 'Her şey alınamadı',
+    warningsHint: 'Lütfen bu noktaları planda kontrol edin. Liste yalnızca şimdi görünür.',
+    noWarnings: 'Dosyadaki her şey alındı.',
+    open: 'Projeyi aç',
+  },
+  errors: {
+    mpp_not_supported: 'Takto bu .mpp dosyasını okuyamıyor.',
+    mpp_old_format: 'Bu dosya Project 2007 veya daha eski bir sürümden. Takto, Project 2010 ve sonrasının .mpp dosyalarını okur.',
+    mpp_password: 'Bu dosya parolayla korunuyor. Lütfen MS Project’te parolasız veya XML olarak kaydedin.',
+    invalid_mpp_file: 'Bu dosya okunamıyor. Dosya bozuk veya bir MS Project proje dosyası değil.',
+    invalid_import_file: 'Bu dosya bir MS Project dosyası değil. .mpp (Project 2010 ve sonrası) ve XML biçimi (*.xml) kullanılabilir.',
+    empty_import_file: 'Dosyada iş kalemi yok.',
+    dependency_cycle: 'Dosyadaki bağlantılar döngü oluşturuyor. Lütfen döngüyü MS Project’te giderin ve yeniden içe aktarın.',
+    invalid_dependency: 'Dosyadaki plan hesaplanamıyor. Lütfen bağlantıları MS Project’te kontrol edin.',
+    upload_too_large: 'Dosya çok büyük. En çok 96 MB olabilir.',
+    file: 'Dosya yüklenemedi. En çok 96 MB boyutunda dosyalar kullanılabilir.',
+  } as Record<string, string>,
+};

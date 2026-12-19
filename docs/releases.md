@@ -34,14 +34,14 @@ Regeln:
 | 1.3 | Sverrisson | Mitglieder und Gäste: Gäste bekommen ihren Platz je Projekt, im Management (Bearbeiter, Reporter, Betrachter) oder in einem Team (Firma mit Gewerken, Basis oder Erweitert), mit Einzelschaltern je Recht und der Wahl, ob ein Team den ganzen Plan oder nur seine Vorgänge sieht; Vorgänge lassen sich einer Firma direkt zuweisen. Projektübersicht als Kacheln mit Bild, Fortschritt, Fertigstellung, Verzögerungen und nächstem Meilenstein. Import aus MS Project (XML). Beispielprojekt mit über 100 Vorgängen auf Knopfdruck. Messung mit 1200 Vorgängen in einem Plan. |
 | 1.4 | Horr | Import von `.mpp`-Dateien (Project 2010 und neuer) mit eigenem Leser in PHP, geprüft gegen MPXJ. Die Termine der Datei bleiben stehen: Wo Takto früher rechnen würde, wird der Termin der Datei frühester Anfang; begonnene Vorgänge behalten ihre Termine. Uploads bis 96 MB. |
 | 1.5 | Kliemann | Der Kalender einer `.mpp`- oder XML-Datei wird Kalender des Projekts (arbeitsfreie Zeiten und Sonderarbeitstage); Dauern in Kalendertagen werden umgerechnet. Sonderarbeitstage im Projektkalender. „Plan prüfen“: Vertragstermine in Gefahr, Überfälliges, fehlende Wartezeiten, Arbeit während einer Wartezeit, Gewerke gleichzeitig im selben Bereich, offene Enden. Vorschläge für den nächsten Vorgang (Liste von Takto, aus den eigenen Plänen gelernt, eigene Einträge), abschaltbar. Seite „Vorlagen“ für Sequenzen und Vorschläge außerhalb des Plans, Seite „Einstellungen“. |
+| 1.6 | Sidka | Hilfe: Seite „Hilfe“ mit Suche und 23 Anleitungen, Hilfe zur jeweiligen Seite über das Fragezeichen in der Leiste, „?“-Tipps an Feldern, die eine Erklärung brauchen. Sprachen: Deutsch, Englisch und Türkisch, wählbar unter „Einstellungen“ und auf der Anmeldeseite. |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal), Sverrisson (Eyjólfur Sverrisson), Horr (Lorenz Horr), Kliemann (Uwe Kliemann).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal), Sverrisson (Eyjólfur Sverrisson), Horr (Lorenz Horr), Kliemann (Uwe Kliemann), Sidka (Wolfgang Sidka).
 
 Als Nächstes, in dieser Reihenfolge:
 
-6. Sidka (Wolfgang Sidka)
 7. Granitza (Karl-Heinz Granitza)
 8. Brück (Holger Brück)
 9. Nigbur (Norbert Nigbur)

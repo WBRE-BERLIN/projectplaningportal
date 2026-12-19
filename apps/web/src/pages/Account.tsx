@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, offline, type Session } from '../api';
 import { OrgSwitcher, useLogout, useOffline } from '../components/Shell';
 import { ErrorMessage, Icon, MicrosoftButton, MicrosoftMark } from '../components/ui';
 import { errorText, t } from '../i18n/de';
+import { helpTexts } from '../i18n/help';
 import { install, installOffered, isInstalled, subscribeInstall } from '../lib/install';
 import { release } from '../release';
 
@@ -65,6 +66,16 @@ export function Account({ session }: { session: Session }) {
       <div className="tk-card tk-stack tk-only-phone">
         <div className="tk-overline">{t.app.organization}</div>
         <OrgSwitcher session={session} />
+        <div className="tk-row">
+          <Link className="tk-btn" to="/einstellungen">
+            <Icon name="settings" />
+            {t.nav.settings}
+          </Link>
+          <Link className="tk-btn" to="/hilfe">
+            <Icon name="help" />
+            {helpTexts.nav}
+          </Link>
+        </div>
         <div className="tk-row tk-row--between">
           <span className="tk-caption">
             Takto {release.version} · {release.codename}

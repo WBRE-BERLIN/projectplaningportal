@@ -4,7 +4,9 @@ import { api, offline, type Session } from '../api';
 import { t } from '../i18n/de';
 import { release } from '../release';
 import { useSetSession } from '../session';
+import { helpTexts } from '../i18n/help';
 import { useAsk } from './Ask';
+import { HelpDrawer } from './Help';
 import { NotificationBell } from './NotificationBell';
 import { Icon, initials, Logo } from './ui';
 
@@ -121,6 +123,7 @@ export function Shell({ session }: { session: Session }) {
   // `rail`: inside a project, where the plan fills the page.
   const rail = location.pathname.startsWith('/projekte/');
   const { logout, element } = useLogout();
+  const [help, setHelp] = useState(false);
 
   // On a phone the navigation is a bar at the bottom. Inside a project it leads to its views.
   const [, , projectId, scheduleId] = location.pathname.split('/');
@@ -166,6 +169,10 @@ export function Shell({ session }: { session: Session }) {
           </NavLink>
         )}
         <div className="tk-grow" />
+        <button className="tk-nav" title={helpTexts.open} aria-label={helpTexts.open} aria-expanded={help} data-testid="help-open" onClick={() => setHelp(!help)}>
+          <Icon name="help" />
+          <span className="tk-nav__label">{helpTexts.nav}</span>
+        </button>
         <NavLink className="tk-nav" to="/einstellungen" title={t.nav.settings}>
           <Icon name="settings" />
           <span className="tk-nav__label">{t.nav.settings}</span>
@@ -198,6 +205,7 @@ export function Shell({ session }: { session: Session }) {
       <main className="tk-main" style={{ overflow: 'auto' }}>
         <Outlet />
       </main>
+      {help && <HelpDrawer onClose={() => setHelp(false)} />}
       <nav className="tk-tabs" aria-label={t.nav.main}>
         {tab('/', inProject ? 'left' : 'gantt', t.nav.projects, at('/'))}
         {inProject

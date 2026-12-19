@@ -3,6 +3,7 @@ import { Shell } from './components/Shell';
 import { AuthCard, ErrorMessage } from './components/ui';
 import { t } from './i18n/de';
 import { Account } from './pages/Account';
+import { HelpPage } from './pages/HelpPage';
 import { Home } from './pages/Home';
 import { InviteAccept } from './pages/InviteAccept';
 import { Login, safeNext } from './pages/Login';
@@ -46,6 +47,7 @@ export function App() {
           <Route path="gewerke" element={<Trades session={current} />} />
           <Route path="vorlagen" element={<Library session={current} />} />
           <Route path="einstellungen" element={<Settings session={current} />} />
+          <Route path="hilfe/:topic?" element={<HelpPage />} />
           <Route path="mitglieder" element={<Members />} />
           <Route path="konto" element={<Account session={current} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

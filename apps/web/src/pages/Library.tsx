@@ -5,6 +5,8 @@ import { api, ApiError, type DependencyType, type Sequence, type Session, type S
 import { useAsk } from '../components/Ask';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
 import { errorText, t } from '../i18n/de';
+import { Tip } from '../components/Help';
+import { helpTexts } from '../i18n/help';
 import { library } from '../i18n/library';
 import { countByFilter, filterSuggestions, groupSuggestions, sequenceLength, suggestionKey, SUGGESTION_FILTERS, type SuggestionFilter } from '../lib/library';
 import { formatDateTime } from '../lib/site';
@@ -67,6 +69,7 @@ function SequencesTab({ canEdit, canPlan }: { canEdit: boolean; canPlan: boolean
       <div className="tk-stack" style={{ gap: 'var(--space-1)' }}>
         <p className="tk-muted" style={{ margin: 0 }}>
           {x.sequences.intro}
+          <Tip text={helpTexts.tips.sequenceLink} topic="sequences" />
         </p>
         <p className="tk-caption" style={{ margin: 0 }}>
           {x.sequences.where}
@@ -336,6 +339,7 @@ function SuggestionsTab({ canPlan }: { canPlan: boolean }) {
       {ask.element}
       <p className="tk-muted" style={{ margin: 0 }}>
         {x.suggestions.intro}
+        <Tip text={helpTexts.tips.sources} topic="suggestions" />
       </p>
       {canPlan ? (
         <div className="tk-row">

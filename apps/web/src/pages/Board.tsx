@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { allows, api, type Dependency, type DependencyType, type NewEntry, type NewLink, type Task } from '../api';
 import { ConfirmDialog } from '../components/Confirm';
 import { ErrorMessage, Icon } from '../components/ui';
-import { formatDate, t } from '../i18n/de';
+import { formatDate, formatDayMonth, t } from '../i18n/de';
 import { buildAreas, cardStatus, weeklyLoad, type AreaRow, type CardStatus } from '../lib/areaPlan';
 import { isoWeek, linkPathAt, nextWorkingDay, offRanges, timelineFor, workingDaysBetween, xOf, type Anchor } from '../lib/gantt';
 import { isLocal, withTheirWaits } from '../lib/localPlan';
@@ -958,7 +958,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                           <strong title={group?.name}>{group ? group.name : row.kind === 'events' ? t.board.projectRow : t.plan.noArea}</strong>
                           {group && row.span && (row.hasAreas || row.collapsed) && (
                             <span className="tk-pb__meta">
-                              {t.plan.span(formatDate(formatDay(row.span.start)).slice(0, 6), formatDate(formatDay(row.span.finish)).slice(0, 6))} · {progress[group.id] ?? 0} %
+                              {t.plan.span(formatDayMonth(formatDay(row.span.start)), formatDayMonth(formatDay(row.span.finish)))} · {progress[group.id] ?? 0} %
                             </span>
                           )}
                         </>
@@ -1170,7 +1170,7 @@ export function Board({ scheduleId, title, canEdit, userId, filter, onFilter, ba
                               <span className="tk-flag__tag">
                                 <b>
                                   {task.is_contractual && <Icon name="lock" />}
-                                  {date.slice(0, 6)}
+                                  {formatDayMonth(dates?.early_start ?? '')}
                                 </b>
                                 <span>{task.name}</span>
                               </span>

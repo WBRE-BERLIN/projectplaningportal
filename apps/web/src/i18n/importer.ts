@@ -1,9 +1,12 @@
+import * as en from './en/importer';
+import { pick } from './lang';
+import * as tr from './tr/importer';
 /** Texts for the import of a plan from Microsoft Project. Mounted next to `t` (see ImportDialog). */
 
 const count = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
 
 /** One sentence per warning code of the server (`MsProjectXmlImporter::WARNINGS`); `n` is how many it is about. */
-export const importWarnings: Record<string, (n: number) => string> = {
+export const importWarningsDe: Record<string, (n: number) => string> = {
   durations_rounded: (n) => count(n, '1 Dauer war kein ganzer Arbeitstag und wurde aufgerundet.', '{n} Dauern waren keine ganzen Arbeitstage und wurden aufgerundet.'),
   elapsed_durations: (n) => count(n, '1 Dauer war in Kalendertagen angegeben. Takto hat sie in Arbeitstage umgerechnet (7 Kalendertage = eine Arbeitswoche).', '{n} Dauern waren in Kalendertagen angegeben. Takto hat sie in Arbeitstage umgerechnet (7 Kalendertage = eine Arbeitswoche).'),
   milestone_durations: (n) => count(n, '1 Meilenstein hatte eine Dauer. In Takto hat ein Meilenstein keine.', '{n} Meilensteine hatten eine Dauer. In Takto hat ein Meilenstein keine.'),
@@ -50,10 +53,10 @@ export const importWarnings: Record<string, (n: number) => string> = {
 };
 
 export function importWarningText(code: string, detail: number): string {
-  return importWarnings[code]?.(detail) ?? `Ein Teil der Datei wurde nicht übernommen (${code}: ${detail}).`;
+  return importWarnings[code]?.(detail) ?? unknownWarning(code, detail);
 }
 
-export const importer = {
+export const importerDe = {
   title: 'Aus MS Project importieren',
   open: 'Aus MS Project importieren',
   intro: 'Aus der Datei entsteht ein neues Projekt mit einem Terminplan. Bestehende Projekte bleiben, wie sie sind.',
@@ -95,3 +98,9 @@ export const importer = {
     file: 'Die Datei konnte nicht hochgeladen werden. Möglich sind Dateien bis 96 MB.',
   } as Record<string, string>,
 };
+
+export const importWarnings = pick({ de: importWarningsDe, en: en.importWarnings, tr: tr.importWarnings });
+
+export const importer = pick({ de: importerDe, en: en.importer, tr: tr.importer });
+
+const unknownWarning = pick({ de: (code: string, detail: number) => `Ein Teil der Datei wurde nicht übernommen (${code}: ${detail}).`, en: en.unknownWarning, tr: tr.unknownWarning });

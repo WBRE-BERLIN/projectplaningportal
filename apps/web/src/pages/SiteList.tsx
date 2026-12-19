@@ -1,3 +1,4 @@
+import { locale } from '../i18n/lang';
 import { useEffect, useState } from 'react';
 import { reportProgress, setBaseVersion, type Task } from '../api';
 import { ErrorMessage, Icon } from '../components/ui';
@@ -38,8 +39,8 @@ export function SiteList({ scheduleId, userId }: { scheduleId: string; userId: s
   const progress = (task: Task, progress_percent: number) => change(() => reportProgress(scheduleId, task.id, progress_percent));
 
   const shownKey = tab ?? (['running', 'next', 'done'] as const).find((key) => groups[key].length > 0) ?? 'running';
-  const needle = query.trim().toLocaleLowerCase('de');
-  const list = groups[shownKey].filter((task) => needle === '' || task.name.toLocaleLowerCase('de').includes(needle) || (task.parent_id ? (areaOf.get(task.parent_id) ?? '') : '').toLocaleLowerCase('de').includes(needle));
+  const needle = query.trim().toLocaleLowerCase(locale);
+  const list = groups[shownKey].filter((task) => needle === '' || task.name.toLocaleLowerCase(locale).includes(needle) || (task.parent_id ? (areaOf.get(task.parent_id) ?? '') : '').toLocaleLowerCase(locale).includes(needle));
 
   return (
     <div className="tk-stack tk-site" style={{ gap: 'var(--space-3)', maxWidth: 720 }} data-testid="site-list">

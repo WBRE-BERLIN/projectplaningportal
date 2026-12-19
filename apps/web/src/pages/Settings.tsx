@@ -1,6 +1,8 @@
 import type { CheckCode } from '@takto/scheduling';
 import type { Session } from '../api';
+import { LangSwitch } from '../components/ui';
 import { t } from '../i18n/de';
+import { helpTexts } from '../i18n/help';
 import { CHECK_CODES, prefs } from '../lib/prefs';
 import { usePrefs } from './PlanCheck';
 import { planningRights } from './Projects';
@@ -20,6 +22,11 @@ export function Settings({ session }: { session: Session }) {
       <p className="tk-muted" style={{ margin: 0 }}>
         {t.checks.page.intro}
       </p>
+      <div className="tk-card tk-stack">
+        <div className="tk-overline">{helpTexts.language}</div>
+        <LangSwitch />
+        <span className="tk-caption">{helpTexts.languageHint}</span>
+      </div>
       <div className="tk-card tk-stack">
         <div className="tk-overline">{t.checks.page.suggestTitle}</div>
         <label className="tk-switch">
@@ -59,12 +66,6 @@ export function Settings({ session }: { session: Session }) {
           </label>
         </div>
       )}
-      <div className="tk-card tk-stack">
-        <div className="tk-overline">{t.checks.page.languageTitle}</div>
-        <span>{t.checks.page.language}</span>
-        <div className="tk-overline">{t.checks.page.helpTitle}</div>
-        <span>{t.checks.page.help}</span>
-      </div>
     </div>
   );
 }

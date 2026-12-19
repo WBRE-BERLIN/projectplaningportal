@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { api, upload, type TaskFile, type Dependency, type DependencyType, type NewEntry, type ScheduleData, type StatusReport, type Step, type Suggestion, type Task, type Ticket, type Trade } from '../api';
 import { useAsk } from '../components/Ask';
 import { ErrorMessage, Icon, TradeChip } from '../components/ui';
+import { Tip } from '../components/Help';
+import { helpTexts } from '../i18n/help';
 import { formatDate, t } from '../i18n/de';
 import { formatDateTime } from '../lib/site';
 import { linkSlack, STAND_BADGE, standOf } from '../lib/stand';
@@ -262,6 +264,7 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
               <label className="tk-check" title={t.deadline.contractualHint}>
                 <input type="checkbox" checked={form.is_contractual} onChange={(event) => set({ is_contractual: event.target.checked })} />
                 {t.schedule.contractual}
+                <Tip text={helpTexts.tips.contractual} topic="milestones" />
               </label>
             )}
             <label className="tk-check" title={t.board.endHint}>
@@ -304,12 +307,14 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
               <label className="tk-check" title={t.board.fixHint}>
                 <input type="checkbox" checked={form.fixed} onChange={(event) => set({ fixed: event.target.checked })} />
                 {t.board.fix}
+                <Tip text={helpTexts.tips.fixedStart} topic="tasks" />
               </label>
               {form.fixed ? <input className="tk-input" type="date" required value={form.start} aria-label={t.plan.start} data-testid="entry-start" onChange={(event) => set({ start: event.target.value })} /> : <span className="tk-caption">{t.board.fixOff}</span>}
             </div>
             <label className="tk-check" title={t.plan.waitingHint}>
               <input type="checkbox" checked={form.is_waiting} onChange={(event) => set({ is_waiting: event.target.checked })} />
               {t.plan.waiting}
+              <Tip text={helpTexts.tips.waiting} topic="waiting" />
             </label>
             {!task && waitingDefault?.waiting_days && !form.is_waiting ? <span className="tk-caption">{t.board.waitingAfter(waitingDefault.waiting_name ?? t.trades.waitingDefault, waitingDefault.waiting_days)}</span> : null}
           </>
@@ -359,7 +364,10 @@ function LinkCard({ dependency, other, path, slack, canEdit, onChange, onRemove,
       {open && (
         <div className="tk-dep__body">
           <div className="tk-field">
-            <span className="tk-label">{t.board.minGap}</span>
+            <span className="tk-label">
+              {t.board.minGap}
+              <Tip text={helpTexts.tips.lag} topic="links" />
+            </span>
             {canEdit ? (
               <div className="tk-stepper tk-stepper--wide" title={t.board.lagHint}>
                 <button type="button" className="tk-btn tk-btn--icon" aria-label={t.board.less} onClick={() => step(-1)}>

@@ -4,6 +4,8 @@ import { api, ApiError, type Trade } from '../api';
 import { useAsk } from '../components/Ask';
 import { ErrorMessage, Icon, initials, TradeChip } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
+import { Tip } from '../components/Help';
+import { helpTexts } from '../i18n/help';
 import { participantError, participantTexts } from '../i18n/participants';
 import {
   carryOver,
@@ -442,6 +444,7 @@ function WholePlanSwitch({ value, disabled, onChange }: { value: boolean; disabl
       <label className="tk-switch">
         <input type="checkbox" role="switch" checked={value} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
         <span className="tk-part__strong">{p.wholePlan}</span>
+        <Tip text={helpTexts.tips.wholePlan} topic="participants" />
       </label>
       <span className="tk-hint">{value ? p.wholePlanOn : p.wholePlanOff}</span>
     </div>

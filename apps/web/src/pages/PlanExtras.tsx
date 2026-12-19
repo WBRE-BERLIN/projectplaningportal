@@ -1,3 +1,4 @@
+import { locale } from '../i18n/lang';
 import { historyOf } from '../lib/undo';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -381,8 +382,8 @@ function SequenceCanvas({ draft, trades, setDraft, setPack }: { draft: Draft; tr
   const days = Math.max(length + 3, 20);
   // The whole sequence should fit without scrolling sideways; a short bar gets its name beside it.
   const DAY = Math.max(9, Math.min(22, Math.floor(760 / days)));
-  const needle = query.trim().toLocaleLowerCase('de');
-  const shown = trades.filter((trade) => needle === '' || trade.name.toLocaleLowerCase('de').includes(needle));
+  const needle = query.trim().toLocaleLowerCase(locale);
+  const shown = trades.filter((trade) => needle === '' || trade.name.toLocaleLowerCase(locale).includes(needle));
 
   /** A new package follows the last one, which is what a sequence usually means. `at`: where in the list. */
   function addPack(trade: Trade | null, waiting: boolean, at: number = draft.packages.length) {
