@@ -65,7 +65,8 @@ class SiteTest extends TestCase
         $this->postJson("/api/schedules/{$this->schedule}/dependencies", ['predecessor_id' => $this->rohbau, 'successor_id' => $this->dach, 'type' => 'FS'])->assertCreated();
 
         $share = Membership::query()->where('user_id', $this->roofer->id)->value('id');
-        $this->putJson("/api/projects/{$this->project}/access/{$share}", ['trade_id' => $this->tradeDach])->assertSuccessful();
+        $team = $this->postJson("/api/projects/{$this->project}/teams", ['name' => 'Dach GmbH', 'level' => 'basic'])->assertCreated()->json('teams.0.id');
+        $this->patchJson("/api/teams/$team", ['trade_ids' => [$this->tradeDach], 'member_ids' => [$share]])->assertSuccessful();
     }
 
     private function member(Role $role, bool $external = false, ?Organization $org = null): User
@@ -264,9 +265,14 @@ class SiteTest extends TestCase
         foreach ([$this->viewer, $this->roofer] as $reader) {
             $this->actingAs($reader)->getJson("/api/schedules/{$this->schedule}/files")->assertOk()->assertJsonCount(1, 'files')->assertJsonPath('files.0.id', $id);
             $this->get("/api/task-files/{$id}")->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
-            $this->post("/api/tasks/{$this->dach}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertForbidden();
             $this->deleteJson("/api/task-files/{$id}")->assertForbidden();
         }
+        $this->actingAs($this->viewer)->post("/api/tasks/{$this->dach}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertForbidden();
+        // The company adds files to its own tasks and takes its own back, nothing else.
+        $own = $this->actingAs($this->roofer)->post("/api/tasks/{$this->dach}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertCreated()->json('file.id');
+        $this->post("/api/tasks/{$this->rohbau}/files", ['file' => UploadedFile::fake()->image('a.png')], ['Accept' => 'application/json'])->assertForbidden();
+        $this->deleteJson("/api/task-files/{$own}")->assertNoContent();
+        $this->actingAs($this->planner);
 
         // Another organization finds nothing.
         $other = Organization::create(['name' => 'Bau Zwei']);

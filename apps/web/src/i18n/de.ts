@@ -76,6 +76,7 @@ export const de = {
     needsMicrosoft: 'nur mit Microsoft',
   },
   projects: {
+    example: 'Beispielprojekt anlegen',
     title: 'Projekte',
     create: 'Projekt anlegen',
     edit: 'Projekt bearbeiten',
@@ -156,6 +157,7 @@ export const de = {
     negativeFloat: (days: number) => `kritisch · −${Math.abs(days)} AT`,
     negativeFloatHint: 'Negativer Puffer: Um so viele Arbeitstage muss der Eintrag früher fertig werden, damit der Vertragstermin gehalten wird.',
     noMatch: 'Kein Eintrag passt zum Filter.',
+    moreRows: (count: number) => `${count} weitere Zeilen werden beim Blättern geladen …`,
     filtered: (shown: number, all: number) => `${shown} von ${all} Einträgen`,
   },
   progress: {
@@ -190,14 +192,7 @@ export const de = {
     barLabel: (name: string, start: string, finish: string) => `Basisplan von „${name}“: ${start} – ${finish}`,
   },
   share: {
-    open: 'Freigaben',
-    title: 'Projekt für Externe freigeben',
-    intro: 'Externe Mitglieder sehen nur freigegebene Projekte. Was sie dort dürfen, bestimmt ihre Rolle: Leser sehen den Plan, Bearbeiter ändern Vorgänge, Gewerke melden Fortschritt.',
-    none: 'Es gibt noch keine externen Mitglieder. Ein Admin lädt sie unter „Mitglieder“ ein und markiert sie als extern.',
-    access: (name: string) => `Freigabe für ${name}`,
-    trade: (name: string) => `Gewerk von ${name}`,
-    allTrades: 'Alle Gewerke',
-    tradeHint: 'Meldet Fortschritt nur für dieses Gewerk.',
+    open: 'Projektbeteiligte',
   },
   filter: {
     title: 'Filter',
@@ -321,6 +316,9 @@ export const de = {
     current: (percent: number) => `Aktuell gemeldet: ${percent} %`,
   },
   plan: {
+    team: 'Firma / Team',
+    noTeam: 'Keine Firma',
+    teamOfTrade: (name: string) => `Nach Gewerk: ${name}`,
     today: 'Heute',
     todayHint: 'Zum heutigen Tag springen',
     area: 'Bereich',

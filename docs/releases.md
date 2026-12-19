@@ -31,16 +31,16 @@ Regeln:
 | 1.0 | Kovač | Neue Planfläche nach dem Vorbild von Koppla: schlanke Leiste mit „Filter“, stufenlosem Maßstab und „Mehr“, Zeilen je Ebene, Karten mit mehr Angaben, Meilensteine als Flaggen; Seitenleiste zum Ansehen, Bearbeiten und Anlegen; Kontextmenüs, Tastaturkürzel, Auswahlrahmen und Mehrfachauswahl; Verknüpfen von Anfang oder Ende, Abhängigkeit per Klick ändern oder entfernen; Rückgängig auch für Anlegen und Löschen; Planungsstände („Plan wiederherstellen“), Planungsmodus mit Varianten, Sequenzen, Projektpause und Infozeitraum, Meldung „Planmäßig / Verzögerung / Störung“; Löschen nie mehr als Knopf |
 | 1.1 | Deisler | Fertigmeldung: Meldet ein Unternehmen seine Arbeit fertig, prüft die Planung und bestätigt oder weist zurück. Reiter „Dateien“ am Vorgang (PDF, Bilder, Word, Excel). Zeilen am Namen ziehen und sortieren; Sortieren, Ebene hinzufügen und Ebene löschen lassen sich zurücknehmen. Eigene Dialoge statt der Abfragen des Browsers (Namen, Rückfragen). |
 | 1.2 | Rekdal | Offline-Betrieb: Der zuletzt geladene Stand bleibt ohne Netz lesbar; Fortschritt, Statusmeldungen mit Fotos und Ticket-Status warten auf dem Gerät und werden nachgesendet. Handy-Oberfläche: Leiste unten, Baustellenliste mit Reitern und Suche, Dialoge als Blatt von unten, Projektliste als Karten. „Als App installieren“ im Konto. Dateien einer Variante gehen beim Live-Schalten mit. Gantt und Tabelle mit den Ebenenfarben der Planfläche. Die dunkle Symbolleiste gilt auf allen Seiten. Das Gantt wird wie die Planfläche bedient (Seitenleiste, Menü, Anlegen per Doppelklick). Sequenz-Editor mit Zeitachse und Gewerkeliste; Standardsequenzen (Rohbau Regelgeschoss, Steildach, Fassade, Innenausbau Wohnung, Bad, Estrich und Bodenbelag) auf Knopfdruck. |
+| 1.3 | Sverrisson | Mitglieder und Gäste: Gäste bekommen ihren Platz je Projekt, im Management (Bearbeiter, Reporter, Betrachter) oder in einem Team (Firma mit Gewerken, Basis oder Erweitert), mit Einzelschaltern je Recht und der Wahl, ob ein Team den ganzen Plan oder nur seine Vorgänge sieht; Vorgänge lassen sich einer Firma direkt zuweisen. Projektübersicht als Kacheln mit Bild, Fortschritt, Fertigstellung, Verzögerungen und nächstem Meilenstein. Import aus MS Project (XML). Beispielprojekt mit über 100 Vorgängen auf Knopfdruck. Messung mit 1200 Vorgängen in einem Plan. |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal), Sverrisson (Eyjólfur Sverrisson).
 
 Als Nächstes, in dieser Reihenfolge:
 
-1. Sverrisson (Eyjólfur Sverrisson)
-2. Horr (Lorenz Horr)
-3. Kliemann (Uwe Kliemann)
+1. Horr (Lorenz Horr)
+2. Kliemann (Uwe Kliemann)
 6. Sidka (Wolfgang Sidka)
 7. Granitza (Karl-Heinz Granitza)
 8. Brück (Holger Brück)

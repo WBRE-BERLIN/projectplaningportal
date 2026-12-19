@@ -90,7 +90,7 @@ class PlanningTest extends TestCase
         $task = $this->task($ids['schedule'], ['kind' => 'task', 'name' => 'Rohbau']);
 
         $this->actingAs($this->member(Role::Viewer))->getJson("/api/schedules/{$ids['schedule']}")->assertOk();
-        $this->patchJson("/api/tasks/$task", ['name' => 'X'])->assertForbidden()->assertJsonPath('message', 'editor_required');
+        $this->patchJson("/api/tasks/$task", ['name' => 'X'])->assertForbidden()->assertJsonPath('message', 'not_allowed');
         $this->postJson('/api/projects', ['name' => 'X', 'start_date' => '2027-03-01'])->assertForbidden();
 
         $this->actingAs($this->member(Role::Editor))->patchJson("/api/tasks/$task", ['name' => 'Rohbau EG'])->assertOk();

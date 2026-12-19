@@ -1,7 +1,7 @@
 import { formatDay, parseDay } from '@takto/scheduling';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { api, type Task, type TaskKind } from '../api';
+import { allows, api, type Task, type TaskKind } from '../api';
 import { CommitInput } from '../components/CommitInput';
 import { ErrorMessage, Icon } from '../components/ui';
 import { formatDate, t } from '../i18n/de';
@@ -257,7 +257,7 @@ export function Gantt({ scheduleId, canEdit, filter, baselineId, onBaseline, use
       task={panelTask}
       draft={draft}
       editing={editing}
-      canEdit={canEdit}
+      canEdit={canEdit || (!!panelTask && panelTask.kind !== 'group' && allows(data.access, panelTask.kind === 'milestone' ? 'milestones.edit' : 'tasks.edit', panelTask))}
       busy={busy}
       error={error}
       reportCount={panelTask ? (counts[panelTask.id] ?? 0) : 0}

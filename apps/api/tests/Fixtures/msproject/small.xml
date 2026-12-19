@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Project xmlns="http://schemas.microsoft.com/project">
+  <SaveVersion>14</SaveVersion>
+  <Name>Kita Sonnenweg.xml</Name>
+  <Title>Kita Sonnenweg</Title>
+  <StartDate>2027-03-01T08:00:00</StartDate>
+  <FinishDate>2027-05-28T17:00:00</FinishDate>
+  <CalendarUID>1</CalendarUID>
+  <MinutesPerDay>480</MinutesPerDay>
+  <MinutesPerWeek>2400</MinutesPerWeek>
+  <DaysPerMonth>20</DaysPerMonth>
+  <Calendars>
+    <Calendar>
+      <UID>1</UID>
+      <Name>Standard</Name>
+      <IsBaseCalendar>1</IsBaseCalendar>
+      <WeekDays>
+        <WeekDay><DayType>1</DayType><DayWorking>0</DayWorking></WeekDay>
+        <WeekDay><DayType>2</DayType><DayWorking>1</DayWorking></WeekDay>
+        <WeekDay><DayType>3</DayType><DayWorking>1</DayWorking></WeekDay>
+        <WeekDay><DayType>4</DayType><DayWorking>1</DayWorking></WeekDay>
+        <WeekDay><DayType>5</DayType><DayWorking>1</DayWorking></WeekDay>
+        <WeekDay><DayType>6</DayType><DayWorking>1</DayWorking></WeekDay>
+        <WeekDay><DayType>7</DayType><DayWorking>1</DayWorking></WeekDay>
+      </WeekDays>
+      <Exceptions>
+        <Exception>
+          <Name>Betriebsferien</Name>
+          <TimePeriod><FromDate>2027-04-05T00:00:00</FromDate><ToDate>2027-04-09T23:59:00</ToDate></TimePeriod>
+          <DayWorking>0</DayWorking>
+        </Exception>
+      </Exceptions>
+    </Calendar>
+  </Calendars>
+  <Tasks>
+    <Task>
+      <UID>0</UID><ID>0</ID><Name>Kita Sonnenweg</Name><OutlineNumber>0</OutlineNumber><OutlineLevel>0</OutlineLevel>
+      <Start>2027-03-01T08:00:00</Start><Duration>PT480H0M0S</Duration><Summary>1</Summary>
+    </Task>
+    <Task>
+      <UID>1</UID><ID>1</ID><Name>Rohbau</Name><OutlineNumber>1</OutlineNumber><OutlineLevel>1</OutlineLevel>
+      <Start>2027-03-01T08:00:00</Start><Duration>PT200H0M0S</Duration><DurationFormat>21</DurationFormat>
+      <Milestone>0</Milestone><Summary>1</Summary><PercentComplete>40</PercentComplete><ConstraintType>0</ConstraintType>
+    </Task>
+    <Task>
+      <UID>2</UID><ID>2</ID><Name>Erdgeschoss</Name><OutlineNumber>1.1</OutlineNumber><OutlineLevel>2</OutlineLevel>
+      <Start>2027-03-01T08:00:00</Start><Duration>PT120H0M0S</Duration>
+      <Milestone>0</Milestone><Summary>1</Summary><ConstraintType>0</ConstraintType>
+    </Task>
+    <Task>
+      <UID>3</UID><ID>3</ID><Name>Bodenplatte</Name><OutlineNumber>1.1.1</OutlineNumber><OutlineLevel>3</OutlineLevel>
+      <Start>2027-03-01T08:00:00</Start><Duration>PT40H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>100</PercentComplete><ConstraintType>0</ConstraintType>
+      <Notes>Beton C25/30, Lieferung mit Pumpe.</Notes>
+    </Task>
+    <Task>
+      <UID>4</UID><ID>4</ID><Name>Wände EG</Name><OutlineNumber>1.1.2</OutlineNumber><OutlineLevel>3</OutlineLevel>
+      <Start>2027-03-10T08:00:00</Start><Duration>PT80H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>50</PercentComplete><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>3</PredecessorUID><Type>1</Type><CrossProject>0</CrossProject><LinkLag>9600</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>5</UID><ID>5</ID><Name>Decke über EG</Name><OutlineNumber>1.1.3</OutlineNumber><OutlineLevel>3</OutlineLevel>
+      <Start>2027-03-24T08:00:00</Start><Duration>PT36H0M0S</Duration><DurationFormat>5</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>4</PredecessorUID><Type>1</Type><CrossProject>0</CrossProject><LinkLag>0</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>6</UID><ID>6</ID><Name>Obergeschoss</Name><OutlineNumber>1.2</OutlineNumber><OutlineLevel>2</OutlineLevel>
+      <Start>2027-03-10T08:00:00</Start><Duration>PT80H0M0S</Duration>
+      <Milestone>0</Milestone><Summary>1</Summary><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type><CrossProject>0</CrossProject><LinkLag>0</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>7</UID><ID>7</ID><Name>Wände OG</Name><OutlineNumber>1.2.1</OutlineNumber><OutlineLevel>3</OutlineLevel>
+      <Start>2027-03-10T08:00:00</Start><Duration>PT80H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>4</PredecessorUID><Type>3</Type><CrossProject>0</CrossProject><LinkLag>0</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>8</UID><ID>8</ID><Name>Dachstuhl</Name><OutlineNumber>1.2.2</OutlineNumber><OutlineLevel>3</OutlineLevel>
+      <Start>2027-03-24T08:00:00</Start><Duration>PT40H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>7</PredecessorUID><Type>0</Type><CrossProject>0</CrossProject><LinkLag>0</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>9</UID><ID>9</ID><Name>Ausbau</Name><OutlineNumber>2</OutlineNumber><OutlineLevel>1</OutlineLevel>
+      <Start>2027-03-22T08:00:00</Start><Duration>PT120H0M0S</Duration>
+      <Milestone>0</Milestone><Summary>1</Summary><ConstraintType>0</ConstraintType>
+    </Task>
+    <Task>
+      <UID>10</UID><ID>10</ID><Name>Fenster</Name><OutlineNumber>2.1</OutlineNumber><OutlineLevel>2</OutlineLevel>
+      <Start>2027-04-12T08:00:00</Start><Duration>PT40H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete>
+      <ConstraintType>2</ConstraintType><ConstraintDate>2027-04-12T08:00:00</ConstraintDate>
+    </Task>
+    <Task>
+      <UID>11</UID><ID>11</ID><Name>Gerüst abbauen</Name><OutlineNumber>2.2</OutlineNumber><OutlineLevel>2</OutlineLevel>
+      <Start>2027-04-12T08:00:00</Start><Duration>PT16H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete><ConstraintType>0</ConstraintType>
+      <PredecessorLink><PredecessorUID>10</PredecessorUID><Type>2</Type><CrossProject>0</CrossProject><LinkLag>0</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>12</UID><ID>12</ID><Name>Estrich</Name><OutlineNumber>2.3</OutlineNumber><OutlineLevel>2</OutlineLevel>
+      <Start>2027-04-19T08:00:00</Start><Duration>PT24H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete>
+      <ConstraintType>4</ConstraintType><ConstraintDate>2027-04-19T08:00:00</ConstraintDate>
+      <PredecessorLink><PredecessorUID>10</PredecessorUID><Type>1</Type><CrossProject>0</CrossProject><LinkLag>50</LinkLag><LagFormat>19</LagFormat></PredecessorLink>
+    </Task>
+    <Task>
+      <UID>13</UID><ID>13</ID><Name>Übergabe an den Bauherrn</Name><OutlineNumber>3</OutlineNumber><OutlineLevel>1</OutlineLevel>
+      <Start>2027-05-28T17:00:00</Start><Duration>PT0H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>1</Milestone><Summary>0</Summary><PercentComplete>0</PercentComplete><ConstraintType>0</ConstraintType>
+      <Deadline>2027-05-28T17:00:00</Deadline>
+      <PredecessorLink><PredecessorUID>12</PredecessorUID><Type>1</Type><CrossProject>0</CrossProject><LinkLag>-4800</LinkLag><LagFormat>7</LagFormat></PredecessorLink>
+    </Task>
+  </Tasks>
+  <Resources>
+    <Resource><UID>0</UID><ID>0</ID><Type>1</Type></Resource>
+    <Resource><UID>1</UID><ID>1</ID><Name>Kolonne Maurer</Name><Type>1</Type></Resource>
+  </Resources>
+  <Assignments>
+    <Assignment><UID>1</UID><TaskUID>4</TaskUID><ResourceUID>1</ResourceUID><Units>1</Units></Assignment>
+    <Assignment><UID>2</UID><TaskUID>3</TaskUID><ResourceUID>-65535</ResourceUID><Units>1</Units></Assignment>
+  </Assignments>
+</Project>

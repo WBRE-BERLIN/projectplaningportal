@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\ReportPhoto;
 use App\Models\StatusReport;
 use App\Support\Notifier;
+use App\Support\ProjectRights;
 use App\Support\ScheduleChanges;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,8 +28,10 @@ class StatusReportController extends Controller
     /** Every report of a schedule, newest first. Open to everyone who may read the schedule. */
     public function index(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->membership($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
+        $readable = $this->readableTaskIds($rights, $schedule);
         $reports = StatusReport::query()->where('schedule_id', $schedule->id)->with(['user', 'photos'])
+            ->when($readable !== null, fn ($query) => $query->whereIn('task_id', $readable))
             ->orderByDesc('created_at')->orderByDesc('id')->get();
 
         return response()->json(['reports' => $reports->map(fn (StatusReport $report) => $report->toApi())]);
@@ -39,8 +42,9 @@ class StatusReportController extends Controller
     {
         $membership = $this->membership($request);
         [$task, $schedule] = $this->findTask($membership, $taskId);
-        $scope = $this->progressScope($membership, $schedule->project_id);
-        abort_unless($scope['scope'] === 'all' || ($scope['scope'] === 'trade' && $task->trade_id === $scope['trade_id']), 403, 'progress_not_allowed');
+        $rights = $this->rights($membership, $schedule->project_id);
+        abort_unless($rights->sees($task), 404);
+        abort_unless($rights->allows(ProjectRights::reportRight($task), $task), 403, 'progress_not_allowed');
         abort_if($task->kind === TaskKind::Group, 422, 'invalid_report');
 
         $data = $request->validate([
@@ -68,7 +72,7 @@ class StatusReportController extends Controller
         $files = $request->file('photos', []);
         $state = $data['state'] ?? null;
         // A company that reports its work done does not close it: that is a notice for the planners to check.
-        if (! $membership->role->canEditTasks() && $progress === 100) {
+        if (! $rights->confirms() && $progress === 100) {
             $state = 'finished';
         }
         if ($state === 'finished') {
@@ -112,7 +116,7 @@ class StatusReportController extends Controller
                     'id' => $report->id, 'task_id' => $task->id, 'reason' => $report->reason,
                     'photos' => count($files), 'progress' => $progress === null ? null : ['from' => $from, 'to' => $progress],
                 ], $report];
-            });
+            }, false);
         } catch (\Throwable $e) {
             // The database rolled back; files already written must not stay behind.
             Storage::disk('local')->delete($stored);
@@ -134,15 +138,16 @@ class StatusReportController extends Controller
     {
         $membership = $this->membership($request);
         $report = StatusReport::query()->where('organization_id', $membership->organization_id)->with('photos')->findOrFail($id);
-        $schedule = $this->findSchedule($membership, $report->schedule_id);
-        $plans = ! $membership->is_external && $membership->role->canPlan();
+        [$schedule, $rights] = $this->scheduleFor($request, $report->schedule_id);
+        $this->mayRead($rights, $schedule, $report->task_id);
+        $plans = ProjectRights::plans($membership);
         abort_unless($plans || $report->user_id === $request->user()->id, 403, 'report_not_yours');
 
         $this->changes->apply($schedule, $request->user(), function () use ($report) {
             $report->delete();
 
             return ['report.deleted', ['id' => $report->id, 'task_id' => $report->task_id], null];
-        });
+        }, false);
         Storage::disk('local')->delete($report->photos->pluck('path')->all());
         $report->photos()->delete();
 
@@ -154,7 +159,8 @@ class StatusReportController extends Controller
     {
         $membership = $this->membership($request);
         $photo = ReportPhoto::query()->where('organization_id', $membership->organization_id)->whereHas('report')->with('report')->findOrFail($id);
-        $this->findSchedule($membership, $photo->report->schedule_id);
+        [$schedule, $rights] = $this->scheduleFor($request, $photo->report->schedule_id);
+        $this->mayRead($rights, $schedule, $photo->report->task_id);
         abort_unless(Storage::disk('local')->exists($photo->path), 404);
 
         return Storage::disk('local')->response($photo->path, null, [

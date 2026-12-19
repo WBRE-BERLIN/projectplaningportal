@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAsk } from '../components/Ask';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, ApiError, type Project, type Session } from '../api';
+import { api, ApiError, editsPlan, type Project, type Session } from '../api';
 import { ErrorMessage } from '../components/ui';
 import { errorText, t } from '../i18n/de';
 import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
@@ -16,7 +16,7 @@ import { LiveBar } from './Live';
 import { planningRights, ProjectDialog } from './Projects';
 import { ScheduleTable } from './ScheduleTable';
 import { FilterBar } from './ScheduleTools';
-import { ShareDialog } from './ShareDialog';
+import { ParticipantsDialog } from './ParticipantsDialog';
 import { SiteList } from './SiteList';
 import { TicketsView } from './Tickets';
 
@@ -34,7 +34,11 @@ export function ProjectPage({ session }: { session: Session }) {
   const VIEWS = { bereiche: 'areas', gantt: 'gantt', tabelle: 'table', tickets: 'tickets', baustelle: 'site' } as const;
   const viewParam = search.get('ansicht') ?? '';
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
-  const view = viewParam in VIEWS ? VIEWS[viewParam as keyof typeof VIEWS] : narrow || (rights.isExternal && !rights.canEdit) ? 'site' : 'areas';
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
+  // What the person may do in this project; known once the project is loaded.
+  const access = project.data?.access;
+  const canEdit = access ? editsPlan(access) : rights.canEdit;
+  const view = viewParam in VIEWS ? VIEWS[viewParam as keyof typeof VIEWS] : narrow || (rights.isExternal && !canEdit) ? 'site' : 'areas';
   const viewQuery = viewParam in VIEWS ? `?ansicht=${viewParam}` : '';
   const [error, setError] = useState<string | null>(null);
   // Kept here so the filter stays when switching between table and Gantt.
@@ -46,7 +50,6 @@ export function ProjectPage({ session }: { session: Session }) {
   const [variants, setVariants] = useState(false);
   const [asking, setAsking] = useState<{ title: string; label: string; run: () => void } | null>(null);
   const ask = useAsk();
-  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api<Project>('GET', `/projects/${projectId}`), retry: false });
 
   const refresh = () =>
     Promise.all([
@@ -161,11 +164,15 @@ export function ProjectPage({ session }: { session: Session }) {
           ...(liveSchedules.length > 1 && !planning ? [{ label: t.schedule.delete, danger: true, onClick: () => deleteSchedule(current.id, current.name) }] : []),
         ] satisfies MenuEntry[])
       : []),
-    'sep',
-    { heading: t.exports.title },
-    { label: t.exports.pdfA3, icon: 'download', href: `${exportBase}.pdf?format=a3` },
-    { label: t.exports.pdfA4, icon: 'download', href: `${exportBase}.pdf?format=a4` },
-    { label: t.exports.xlsx, icon: 'download', href: `${exportBase}.xlsx` },
+    ...(!access || access.rights.includes('export')
+      ? ([
+          'sep',
+          { heading: t.exports.title },
+          { label: t.exports.pdfA3, icon: 'download', href: `${exportBase}.pdf?format=a3` },
+          { label: t.exports.pdfA4, icon: 'download', href: `${exportBase}.pdf?format=a4` },
+          { label: t.exports.xlsx, icon: 'download', href: `${exportBase}.xlsx` },
+        ] satisfies MenuEntry[])
+      : []),
     'sep',
     { heading: t.board.project },
     { label: t.calendar.open, icon: 'calendar', onClick: () => setCalendarOpen(true) },
@@ -189,7 +196,7 @@ export function ProjectPage({ session }: { session: Session }) {
           key={current.id}
           scheduleId={current.id}
           title={title}
-          canEdit={rights.canEdit}
+          canEdit={canEdit}
           userId={session.user.id}
           filter={filter}
           onFilter={setFilter}
@@ -213,15 +220,15 @@ export function ProjectPage({ session }: { session: Session }) {
           ) : view === 'site' ? (
             <SiteList key={current.id} scheduleId={current.id} userId={session.user.id} />
           ) : view === 'gantt' ? (
-            <Gantt key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
+            <Gantt key={current.id} scheduleId={current.id} canEdit={canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
           ) : (
-            <ScheduleTable key={current.id} scheduleId={current.id} canEdit={rights.canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
+            <ScheduleTable key={current.id} scheduleId={current.id} canEdit={canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
           )}
         </>
       )}
       {(planning || variants) && <VariantBar project={p} current={current} canPlan={rights.canPlan} onOpen={open} onChanged={refresh} />}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
-      {sharing && <ShareDialog project={p} onClose={() => setSharing(false)} />}
+      {sharing && <ParticipantsDialog project={p} onClose={() => setSharing(false)} />}
       {editing && (
         <ProjectDialog
           project={p}

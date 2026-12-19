@@ -7,6 +7,7 @@ use App\Models\Invitation;
 use App\Models\Membership;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class MemberController extends Controller
@@ -59,6 +60,9 @@ class MemberController extends Controller
     {
         $target = $this->find($request, $id);
         abort_if($target->role === Role::Admin && $this->isLastAdmin($target), 422, 'last_admin');
+        // Somebody who comes back later starts without the places they had in projects.
+        DB::table('project_participants')->where('membership_id', $target->id)->delete();
+        DB::table('project_team_members')->where('membership_id', $target->id)->delete();
         $target->delete();
 
         return response()->json(null, 204);

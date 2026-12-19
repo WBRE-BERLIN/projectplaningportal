@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Dependency;
+use App\Models\ProjectTeam;
 use App\Models\Schedule;
 use App\Models\ScheduleVersion;
 use App\Models\Task;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 class PlanState
 {
     /** What of a task belongs to the plan. */
-    public const FIELDS = ['parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'color', 'is_end', 'workers', 'steps', 'sequence_id', 'sequence_item_id', 'sequence_instance_id', 'sequence_overrides'];
+    public const FIELDS = ['parent_id', 'kind', 'name', 'position', 'start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id', 'team_id', 'color', 'is_end', 'workers', 'steps', 'sequence_id', 'sequence_item_id', 'sequence_instance_id', 'sequence_overrides'];
 
     /** A new state at most this often by itself. */
     public const AUTO_SECONDS = 900;
@@ -53,7 +54,12 @@ class PlanState
         $existing = Task::withTrashed()->where('schedule_id', $schedule->id)->get()->keyBy('id');
         $keep = [];
         $late = [];
+        // A team that is gone since the state was saved cannot get its tasks back.
+        $teams = ProjectTeam::query()->where('project_id', $schedule->project_id)->pluck('id')->flip();
         foreach ($state['tasks'] as $row) {
+            if (isset($row['team_id']) && ! $teams->has($row['team_id'])) {
+                $row['team_id'] = null;
+            }
             $task = $existing->get($row['id']);
             if ($task === null) {
                 // An id from elsewhere must not be taken over by this schedule.

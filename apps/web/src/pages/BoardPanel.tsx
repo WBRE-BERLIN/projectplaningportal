@@ -28,6 +28,8 @@ export type ColorMode = (typeof COLOR_MODES)[number];
 interface Form {
   name: string;
   trade_id: string;
+  /** '' : the team of the trade. */
+  team_id: string;
   workers: string;
   duration: number;
   /** Tasks: the start is held on `start`. Milestones: they have a date of their own. */
@@ -44,6 +46,7 @@ function formOf(task: Task, fallbackStart: string): Form {
   return {
     name: task.name,
     trade_id: task.trade_id ?? '',
+    team_id: task.team_id ?? '',
     workers: task.workers === null ? '' : String(task.workers),
     duration: task.duration_days ?? 1,
     fixed: task.start_date !== null,
@@ -59,7 +62,7 @@ function formOf(task: Task, fallbackStart: string): Form {
 /** What the form holds, in the shape the server takes. */
 function valuesOf(form: Form, kind: 'task' | 'milestone') {
   const steps = form.steps.map((step) => ({ text: step.text.trim(), done: step.done ?? false })).filter((step) => step.text !== '');
-  const base = { name: form.name.trim(), start_date: form.fixed ? form.start : null, trade_id: form.is_waiting || form.trade_id === '' ? null : form.trade_id, steps };
+  const base = { name: form.name.trim(), start_date: form.fixed ? form.start : null, trade_id: form.is_waiting || form.trade_id === '' ? null : form.trade_id, team_id: form.team_id === '' ? null : form.team_id, steps };
   if (kind === 'milestone') return { ...base, is_contractual: form.fixed && form.is_contractual, is_end: form.is_end, color: form.color };
   return { ...base, duration_days: Math.max(1, form.duration), is_waiting: form.is_waiting, workers: form.is_waiting || form.workers === '' ? null : Number(form.workers) };
 }
@@ -159,7 +162,7 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
   const [form, setForm] = useState<Form>(() =>
     task
       ? formOf(task, computedStart)
-      : { name: '', trade_id: '', workers: '', duration: draft?.duration ?? 1, fixed: true, start: draft?.start ?? data.project.start_date, is_waiting: false, is_contractual: false, is_end: false, color: null, steps: [] },
+      : { name: '', trade_id: '', team_id: '', workers: '', duration: draft?.duration ?? 1, fixed: true, start: draft?.start ?? data.project.start_date, is_waiting: false, is_contractual: false, is_end: false, color: null, steps: [] },
   );
   const set = (changes: Partial<Form>) => {
     const next = { ...form, ...changes };
@@ -191,6 +194,7 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
   }
   const milestone = kind === 'milestone';
   const waitingDefault = trades.find((trade) => trade.id === form.trade_id);
+  const teamOfTrade = (data.teams ?? []).find((team) => form.trade_id !== '' && team.trade_ids.includes(form.trade_id));
 
   return (
     <form className="tk-panel" data-testid="panel-form" onSubmit={submit} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), discard())}>
@@ -208,16 +212,32 @@ function EntryForm({ data, trades, task, draft, kind, error, busy, patch, onEdit
           <span className="tk-label">{t.plan.name}</span>
           <input className="tk-input" autoFocus required maxLength={255} value={form.name} placeholder={t.schedule.newNames[kind]} data-testid="entry-name" onChange={(event) => set({ name: event.target.value })} onFocus={(event) => task && event.currentTarget.select()} />
         </label>
+        {!data.access.own_only && (data.teams ?? []).length > 0 && (
+          <label className="tk-field">
+            <span className="tk-label">{t.plan.team}</span>
+            <select className="tk-input" value={form.team_id} data-testid="entry-team" onChange={(event) => set({ team_id: event.target.value })}>
+              <option value="">{teamOfTrade ? t.plan.teamOfTrade(teamOfTrade.name) : t.plan.noTeam}</option>
+              {data.teams.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!form.is_waiting && (
           <label className="tk-field">
             <span className="tk-label">{t.plan.trade}</span>
             <select className="tk-input" value={form.trade_id} data-testid="entry-trade" onChange={(event) => set({ trade_id: event.target.value })}>
               <option value="">{t.schedule.noTrade}</option>
-              {trades.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
+              {/* A team's guest plans in the team's trades. */}
+              {trades
+                .filter((option) => !data.access.own_only || data.access.trade_ids.includes(option.id))
+                .map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
             </select>
           </label>
         )}
@@ -513,6 +533,8 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
   const tab = isGroup ? 'general' : wanted;
   const reports = mayReport(data, task);
   const trade = trades.find((option) => option.id === task.trade_id);
+  // Who has the task: the team it is given to, else the team of its trade.
+  const team = (data.teams ?? []).find((option) => (task.team_id ? option.id === task.team_id : task.trade_id !== null && option.trade_ids.includes(task.trade_id)));
   const byId = new Map(data.tasks.map((other) => [other.id, other]));
   const predecessors = data.dependencies.filter((dependency) => dependency.successor_id === task.id);
   const successors = data.dependencies.filter((dependency) => dependency.predecessor_id === task.id);
@@ -605,6 +627,12 @@ function EntryView({ data, trades, task, canEdit, busy, error, reportCount, repo
                 <Icon name="trade" />
                 {trade ? <TradeChip trade={trade} /> : <span className="tk-muted">{t.schedule.noTrade}</span>}
                 {task.kind === 'task' && task.workers !== null && <span className="tk-muted">{t.board.workersLong(task.workers)}</span>}
+              </div>
+            )}
+            {!isGroup && team && (
+              <div data-testid="entry-team-name">
+                <Icon name="user" />
+                <span>{team.name}</span>
               </div>
             )}
             {path !== '' && (

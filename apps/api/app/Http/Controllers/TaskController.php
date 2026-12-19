@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Enums\TaskKind;
 use App\Http\Controllers\Concerns\ScopesToOrganization;
 use App\Models\Dependency;
+use App\Models\ProjectTeam;
 use App\Models\Schedule;
 use App\Models\ScheduleEvent;
 use App\Models\Task;
 use App\Models\Trade;
+use App\Support\ProjectRights;
 use App\Support\ScheduleChanges;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +25,7 @@ class TaskController extends Controller
 
     public function store(Request $request, string $scheduleId): JsonResponse
     {
-        $schedule = $this->findSchedule($this->requireEditor($request), $scheduleId);
+        [$schedule, $rights] = $this->scheduleFor($request, $scheduleId);
         $data = $request->validate([
             'kind' => ['required', Rule::enum(TaskKind::class)],
             'name' => ['required', 'string', 'max:255'],
@@ -32,8 +34,11 @@ class TaskController extends Controller
             ...$this->detailRules(),
         ]);
         $kind = TaskKind::from($data['kind']);
+        $rights->require($kind === TaskKind::Milestone ? 'milestones.edit' : 'tasks.create');
+        $this->keepToOwnTrades($rights, $kind, $data);
+        $teamId = $rights->ownOnly ? $rights->teamId : $this->teamId($schedule, $data);
 
-        [$task, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data, $kind) {
+        [$task, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($data, $kind, $teamId) {
             $parentId = $this->groupId($schedule, $data['parent_id'] ?? null);
             $task = Task::create([
                 'organization_id' => $schedule->organization_id,
@@ -50,6 +55,7 @@ class TaskController extends Controller
                     'is_waiting' => false,
                     'trade_id' => null,
                 ], $schedule->organization_id),
+                'team_id' => $kind === TaskKind::Group ? null : $teamId,
             ]);
             $this->details($task, $data);
             $task->save();
@@ -62,11 +68,15 @@ class TaskController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        [$task, $schedule, $rights] = $this->taskFor($request, $id, null);
         $data = $request->validate(['name' => ['sometimes', 'string', 'max:255'], ...$this->dateRules(), ...$this->detailRules()]);
         $this->refuseIfChangedMeanwhile($request, $schedule, $task);
+        $this->keepToOwnTrades($rights, $task->kind, $data);
+        // Only somebody who acts on the whole project gives a task to a team.
+        $team = ! $rights->ownOnly && array_key_exists('team_id', $data) && $task->kind !== TaskKind::Group ? ['team_id' => $this->teamId($schedule, $data)] : [];
 
-        [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data) {
+        [$task, $version] = $this->changes->apply($schedule, $request->user(), function () use ($task, $data, $team) {
+            $task->fill($team);
             $task->fill(array_intersect_key($data, ['name' => true]));
             $task->fill($this->dates($task->kind, $data, $task->only(['start_date', 'duration_days', 'is_contractual', 'is_waiting', 'trade_id']), $task->organization_id));
             $this->details($task, $data);
@@ -92,8 +102,9 @@ class TaskController extends Controller
     {
         $membership = $this->membership($request);
         [$task, $schedule] = $this->findTask($membership, $id);
-        $scope = $this->progressScope($membership, $schedule->project_id);
-        abort_unless($scope['scope'] === 'all' || ($scope['scope'] === 'trade' && $task->trade_id === $scope['trade_id']), 403, 'progress_not_allowed');
+        $rights = $this->rights($membership, $schedule->project_id);
+        abort_unless($rights->sees($task), 404);
+        abort_unless($rights->allows(ProjectRights::reportRight($task), $task), 403, 'progress_not_allowed');
         abort_if($task->kind === TaskKind::Group, 422, 'invalid_progress');
 
         $data = $request->validate(['progress_percent' => ['required', 'integer', 'min:0', 'max:100']]);
@@ -106,7 +117,7 @@ class TaskController extends Controller
             $task->update($data);
 
             return ['task.progress', ['id' => $task->id, 'from' => $from, 'to' => $task->progress_percent], $task];
-        });
+        }, false);
 
         return response()->json(['task' => $task->toApi(), 'version' => $version]);
     }
@@ -118,7 +129,7 @@ class TaskController extends Controller
      */
     public function addWaiting(Request $request, string $id): JsonResponse
     {
-        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        [$task, $schedule] = $this->taskFor($request, $id, 'tasks.edit');
         $trade = $task->trade_id ? Trade::query()->where('organization_id', $task->organization_id)->find($task->trade_id) : null;
         abort_unless($task->kind === TaskKind::Task && ! $task->is_waiting && $trade?->waiting_days, 422, 'no_waiting_time');
 
@@ -135,6 +146,8 @@ class TaskController extends Controller
                 'is_contractual' => false,
                 'is_waiting' => true,
                 'trade_id' => null,
+                // The waiting time stays with the team that has the task.
+                'team_id' => $task->team_id,
             ]);
             // Directly below the task it belongs to.
             $siblings = $this->siblings($schedule, $task->parent_id)->reject(fn (Task $t) => $t->id === $waiting->id)->values();
@@ -162,7 +175,7 @@ class TaskController extends Controller
     /** Puts a task below another group (or the top level) at a position among its new siblings. */
     public function move(Request $request, string $id): JsonResponse
     {
-        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        [$task, $schedule] = $this->taskFor($request, $id, null);
         $data = $request->validate([
             'parent_id' => ['present', 'nullable', 'uuid'],
             'position' => ['required', 'integer', 'min:0'],
@@ -193,7 +206,7 @@ class TaskController extends Controller
     /** Deletes a task; a group takes everything below it along. */
     public function destroy(Request $request, string $id): JsonResponse
     {
-        [$task, $schedule] = $this->findTask($this->requireEditor($request), $id);
+        [$task, $schedule] = $this->taskFor($request, $id, null);
 
         [$ids, $version] = $this->changes->apply($schedule, $request->user(), function (Schedule $schedule) use ($task) {
             $ids = $this->withDescendants($schedule, $task->id);
@@ -275,7 +288,36 @@ class TaskController extends Controller
             'is_contractual' => ['sometimes', 'boolean'],
             'is_waiting' => ['sometimes', 'boolean'],
             'trade_id' => ['sometimes', 'nullable', 'uuid'],
+            'team_id' => ['sometimes', 'nullable', 'uuid'],
         ];
+    }
+
+    /**
+     * A team's guest plans in the team's trades only.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function keepToOwnTrades(ProjectRights $rights, TaskKind $kind, array $data): void
+    {
+        if (! $rights->ownOnly) {
+            return;
+        }
+        abort_if($kind === TaskKind::Group, 403, 'not_allowed');
+        abort_if(($data['trade_id'] ?? null) !== null && ! in_array($data['trade_id'], $rights->tradeIds, true), 403, 'not_allowed');
+        abort_if(($data['is_contractual'] ?? false) || ($data['is_end'] ?? false), 403, 'not_allowed');
+    }
+
+    /**
+     * The team named for a task: one of the schedule's project.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function teamId(Schedule $schedule, array $data): ?string
+    {
+        $teamId = $data['team_id'] ?? null;
+        abort_if($teamId !== null && ! ProjectTeam::query()->where('project_id', $schedule->project_id)->whereKey($teamId)->exists(), 422, 'invalid_team');
+
+        return $teamId;
     }
 
     /**

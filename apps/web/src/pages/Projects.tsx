@@ -1,10 +1,64 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, type Project, type Session } from '../api';
 import { ErrorMessage, Icon, Logo } from '../components/ui';
 import { errorText, formatDate, t } from '../i18n/de';
+import { projectTexts } from '../i18n/projects';
+import { importer } from '../i18n/importer';
+import { MenuButton } from './BoardParts';
 import { RegionSelect } from './CalendarDialog';
+import { ImportDialog } from './ImportDialog';
+import { ProjectTiles } from './ProjectTiles';
+
+/**
+ * PLACEHOLDER: further buttons of the page header, shown for planners next to "Projekt anlegen"
+ * (planned: import a plan, create the example project). Put the components here, e.g.
+ * `<><ImportButton /><ExampleProjectButton /></>`; they also appear in the empty state.
+ */
+function ExtraActions() {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const example = useMutation({
+    mutationFn: () => api<{ project: Project }>('POST', '/projects/example'),
+    onMutate: () => setError(null),
+    onSuccess: async ({ project }) => {
+      await client.invalidateQueries({ queryKey: ['projects'] });
+      navigate(`/projekte/${project.id}`);
+    },
+    onError: (e) => setError(errorText(e instanceof ApiError ? e.code : 'unknown')),
+  });
+  return (
+    <>
+      {error && <span className="tk-caption" role="alert">{error}</span>}
+      <MenuButton
+        label={t.projects.more}
+        icon="more"
+        className="tk-btn"
+        testId="projects-more"
+        entries={[
+          { label: importer.open, icon: 'download', onClick: () => setImporting(true) },
+          { label: example.isPending ? t.common.loading : t.projects.example, icon: 'copy', disabled: example.isPending, onClick: () => example.mutate() },
+        ]}
+      />
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
+    </>
+  );
+}
+const extraActions: ReactNode = <ExtraActions />;
+
+/** Tiles are the default; the choice of the list is remembered on this device. */
+const VIEW_KEY = 'takto.projects.view';
+type View = 'tiles' | 'list';
+function storedView(): View {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'tiles';
+  } catch {
+    return 'tiles';
+  }
+}
 
 /** What the signed-in person may do with planning data in the current organization. */
 export function planningRights(session: Session) {
@@ -110,6 +164,7 @@ export function Projects({ session }: { session: Session }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState(false);
+  const [view, setView] = useState<View>(storedView);
   const projects = useQuery({
     queryKey: ['projects'],
     queryFn: () => api<{ projects: Project[] }>('GET', '/projects'),
@@ -131,18 +186,41 @@ export function Projects({ session }: { session: Session }) {
   if (projects.isError) return <ErrorMessage>{errorText(projects.error instanceof ApiError ? projects.error.code : 'unknown')}</ErrorMessage>;
 
   const list = projects.data.projects;
-  const createButton = rights.canPlan && (
-    <button className="tk-btn tk-btn--primary" onClick={() => setDialog(true)}>
-      <Icon name="plus" />
-      {t.projects.create}
-    </button>
+  function show(next: View) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Without storage the choice holds until the page is left.
+    }
+  }
+  const actions = rights.canPlan && (
+    <>
+      {extraActions}
+      <button className="tk-btn tk-btn--primary" onClick={() => setDialog(true)}>
+        <Icon name="plus" />
+        {t.projects.create}
+      </button>
+    </>
   );
 
   return (
     <div className="tk-stack" style={{ gap: 'var(--space-4)' }}>
       <div className="tk-row tk-row--between">
         <h1 className="tk-h">{t.projects.title}</h1>
-        {list.length > 0 && createButton}
+        {list.length > 0 && (
+          <div className="tk-row">
+            <div className="tk-seg" role="group" aria-label={projectTexts.viewLabel}>
+              <button type="button" aria-pressed={view === 'tiles'} onClick={() => show('tiles')}>
+                {projectTexts.viewTiles}
+              </button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => show('list')}>
+                {projectTexts.viewList}
+              </button>
+            </div>
+            {actions}
+          </div>
+        )}
       </div>
       {list.length === 0 ? (
         <div className="tk-card">
@@ -150,9 +228,11 @@ export function Projects({ session }: { session: Session }) {
             <Logo />
             <h2 className="tk-h">{rights.isExternal ? t.projects.externalTitle : t.projects.emptyTitle}</h2>
             <p>{rights.canPlan ? t.projects.emptyText : rights.isExternal ? t.projects.externalText : t.projects.emptyTextReader}</p>
-            {createButton}
+            {actions && <div className="tk-row">{actions}</div>}
           </div>
         </div>
+      ) : view === 'tiles' ? (
+        <ProjectTiles projects={list} canPlan={rights.canPlan} />
       ) : (
         <div className="tk-card tk-card--flush">
           <table className="tk-table tk-table--cards">
