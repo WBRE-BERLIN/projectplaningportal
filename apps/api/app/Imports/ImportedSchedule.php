@@ -5,8 +5,9 @@ namespace App\Imports;
 /**
  * What every importer hands over: a plan in Takto's terms, independent of the file it came from,
  * and what could not be taken over. Refs are the importer's own and only connect entries and links.
+ * `file_start` is the day the file itself shows for an entry, whatever led to it there.
  *
- * @phpstan-type Entry array{ref: string, parent: ?string, kind: 'group'|'task'|'milestone', name: string, start_date: ?string, duration_days: ?int, progress_percent: int, is_contractual: bool}
+ * @phpstan-type Entry array{ref: string, parent: ?string, kind: 'group'|'task'|'milestone', name: string, start_date: ?string, duration_days: ?int, progress_percent: int, is_contractual: bool, file_start?: ?string}
  * @phpstan-type Link array{predecessor: string, successor: string, type: 'FS'|'SS'|'FF'|'SF', lag_days: int}
  * @phpstan-type Warning array{code: string, detail: int}
  */
