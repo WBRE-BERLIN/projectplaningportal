@@ -609,6 +609,64 @@ function SequenceCanvas({ draft, trades, setDraft, setPack }: { draft: Draft; tr
   );
 }
 
+/** What the server left out when a changed sequence went into its placements. */
+export type SequenceSkipped = Skipped;
+
+/**
+ * The editor of one sequence as a dialog: name, standard length and the packages. `sequence` null
+ * starts a new one. `onSaved` gets what the placements kept as it was (null for a new sequence).
+ */
+export function SequenceEditor({ sequence, trades, onClose, onSaved }: { sequence: Sequence | null; trades: Trade[]; onClose: () => void; onSaved: (skipped: SequenceSkipped[] | null) => unknown }) {
+  const { error, clear, fail } = useFail();
+  const [draft, setDraft] = useState<Draft>(() => draftOf(sequence));
+  const save = useMutation({
+    mutationFn: async (current: Draft) => {
+      const body = draftBody(current);
+      if (current.id === null) {
+        await api('POST', '/sequences', body);
+        return null;
+      }
+      return (await api<{ skipped: Skipped[] }>('PUT', `/sequences/${current.id}`, body)).skipped;
+    },
+    onMutate: clear,
+    onSuccess: (result) => onSaved(result),
+    onError: fail,
+  });
+  const busy = save.isPending;
+  const setPack = (ref: string, changes: Partial<DraftPackage>) => setDraft((old) => ({ ...old, packages: old.packages.map((pack) => (pack.ref === ref ? { ...pack, ...changes } : pack)) }));
+  const valid = draftValid(draft);
+  return (
+    <Modal
+      title={draft.id === null ? x.sequences.editorNew : x.sequences.editorEdit(draft.name)}
+      width={1080}
+      onClose={onClose}
+      foot={
+        <>
+          <button className="tk-btn" disabled={busy} onClick={onClose}>
+            {x.sequences.discard}
+          </button>
+          <button className="tk-btn tk-btn--primary" disabled={busy || !valid} data-testid="sequence-save" onClick={() => save.mutate(draft)}>
+            {x.sequences.save}
+          </button>
+        </>
+      }
+    >
+      <ErrorMessage>{error}</ErrorMessage>
+      <div className="tk-row" style={{ alignItems: 'flex-end' }}>
+        <label className="tk-field tk-grow" style={{ minWidth: 220 }}>
+          <span className="tk-label">{x.sequences.name}</span>
+          <input className="tk-input" autoFocus required maxLength={255} value={draft.name} data-testid="sequence-name" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+        </label>
+        <label className="tk-field" style={{ width: 220 }}>
+          <span className="tk-label">{x.sequences.defaultDuration}</span>
+          <input className="tk-input" type="number" min={1} max={365} value={draft.defaultDuration} onChange={(event) => setDraft({ ...draft, defaultDuration: event.target.value })} />
+        </label>
+      </div>
+      <SequenceCanvas draft={draft} trades={trades} setDraft={setDraft} setPack={setPack} />
+    </Modal>
+  );
+}
+
 export function SequencesDialog({
   scheduleId,
   data,
@@ -632,7 +690,7 @@ export function SequencesDialog({
   const client = useQueryClient();
   const { error, clear, fail } = useFail();
   const list = useQuery({ queryKey: ['sequences'], queryFn: async () => (await api<{ sequences: Sequence[] }>('GET', '/sequences')).sequences });
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState<{ sequence: Sequence | null } | null>(null);
   const [inserting, setInserting] = useState<Sequence | null>(null);
   const [deleting, setDeleting] = useState<Sequence | null>(null);
   const [skipped, setSkipped] = useState<Skipped[] | null>(null);
@@ -648,25 +706,6 @@ export function SequencesDialog({
   const reloadPlan = () => client.invalidateQueries({ queryKey: ['schedule', scheduleId] });
   const reloadList = () => client.invalidateQueries({ queryKey: ['sequences'] });
 
-  const save = useMutation({
-    mutationFn: async (current: Draft) => {
-      const body = draftBody(current);
-      if (current.id === null) {
-        await api('POST', '/sequences', body);
-        return null;
-      }
-      return (await api<{ skipped: Skipped[] }>('PUT', `/sequences/${current.id}`, body)).skipped;
-    },
-    onMutate: clear,
-    onSuccess: async (result) => {
-      setDraft(null);
-      setSkipped(result);
-      setShowSkipped(false);
-      // A change reaches the placed tasks of this plan too.
-      await Promise.all([reloadList(), result === null ? Promise.resolve() : reloadPlan()]);
-    },
-    onError: fail,
-  });
   const remove = useMutation({
     mutationFn: async (id: string) => {
       await api('DELETE', `/sequences/${id}`);
@@ -704,40 +743,22 @@ export function SequencesDialog({
     onSuccess: (created) => setNote(x.sequences.standardDone(created)),
     onError: fail,
   });
-  const busy = save.isPending || remove.isPending || insert.isPending || fromSelection.isPending || standard.isPending;
+  const busy = remove.isPending || insert.isPending || fromSelection.isPending || standard.isPending;
 
-  const setPack = (ref: string, changes: Partial<DraftPackage>) => setDraft((old) => (old ? { ...old, packages: old.packages.map((pack) => (pack.ref === ref ? { ...pack, ...changes } : pack)) } : old));
-  if (draft) {
-    const valid = draftValid(draft);
+  if (editing) {
     return (
-      <Modal
-        title={draft.id === null ? x.sequences.editorNew : x.sequences.editorEdit(draft.name)}
-        width={1080}
-        onClose={() => setDraft(null)}
-        foot={
-          <>
-            <button className="tk-btn" disabled={busy} onClick={() => setDraft(null)}>
-              {x.sequences.discard}
-            </button>
-            <button className="tk-btn tk-btn--primary" disabled={busy || !valid} data-testid="sequence-save" onClick={() => save.mutate(draft)}>
-              {x.sequences.save}
-            </button>
-          </>
-        }
-      >
-        <ErrorMessage>{error}</ErrorMessage>
-        <div className="tk-row" style={{ alignItems: 'flex-end' }}>
-          <label className="tk-field tk-grow" style={{ minWidth: 220 }}>
-            <span className="tk-label">{x.sequences.name}</span>
-            <input className="tk-input" autoFocus required maxLength={255} value={draft.name} data-testid="sequence-name" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-          </label>
-          <label className="tk-field" style={{ width: 220 }}>
-            <span className="tk-label">{x.sequences.defaultDuration}</span>
-            <input className="tk-input" type="number" min={1} max={365} value={draft.defaultDuration} onChange={(event) => setDraft({ ...draft, defaultDuration: event.target.value })} />
-          </label>
-        </div>
-        <SequenceCanvas draft={draft} trades={trades} setDraft={setDraft} setPack={setPack} />
-      </Modal>
+      <SequenceEditor
+        sequence={editing.sequence}
+        trades={trades}
+        onClose={() => setEditing(null)}
+        onSaved={async (result) => {
+          setEditing(null);
+          setSkipped(result);
+          setShowSkipped(false);
+          // A change reaches the placed tasks of this plan too.
+          await Promise.all([reloadList(), result === null ? Promise.resolve() : reloadPlan()]);
+        }}
+      />
     );
   }
 
@@ -801,7 +822,7 @@ export function SequencesDialog({
         foot={
           <div className="tk-row tk-row--between" style={{ width: '100%' }}>
             {canEdit ? (
-              <button className="tk-btn tk-btn--primary" data-testid="sequence-new" onClick={() => (clear(), setSkipped(null), setDraft(draftOf(null)))}>
+              <button className="tk-btn tk-btn--primary" data-testid="sequence-new" onClick={() => (clear(), setSkipped(null), setEditing({ sequence: null }))}>
                 <Icon name="plus" />
                 {x.sequences.add}
               </button>
@@ -874,7 +895,7 @@ export function SequencesDialog({
                     <button className="tk-textbtn tk-textbtn--danger" disabled={busy} onClick={() => setDeleting(sequence)}>
                       {x.sequences.delete}
                     </button>
-                    <button className="tk-btn" disabled={busy} onClick={() => (clear(), setSkipped(null), setDraft(draftOf(sequence)))}>
+                    <button className="tk-btn" disabled={busy} onClick={() => (clear(), setSkipped(null), setEditing({ sequence }))}>
                       <Icon name="edit" />
                       {x.sequences.edit}
                     </button>

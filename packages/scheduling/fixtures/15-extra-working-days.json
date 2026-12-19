@@ -1,0 +1,104 @@
+{
+  "description": "Extra working days win over the weekend, a public holiday and a closure. A (5 days from Thursday 2027-04-29) works on Saturday 1 May, although that is a holiday in Berlin, and ends on 4 May. B skips Ascension Day (6 May) and the closure from 10 to 12 May, but works on 11 May, and ends on 14 May. C may not start before Saturday 15 May, starts on Sunday 16 May (extra), skips Whit Monday and ends on 19 May.",
+  "input": {
+    "projectStart": "2027-04-29",
+    "calendar": {
+      "workingWeekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "nonWorkingDates": [
+        "2027-05-10",
+        "2027-05-11",
+        "2027-05-12"
+      ],
+      "holidayRegion": "DE-BE",
+      "extraWorkingDates": [
+        "2027-05-01",
+        "2027-05-11",
+        "2027-05-16"
+      ]
+    },
+    "tasks": [
+      {
+        "id": "A",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 5,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "B",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 5,
+        "startNoEarlierThan": null
+      },
+      {
+        "id": "C",
+        "kind": "task",
+        "parentId": null,
+        "durationDays": 3,
+        "startNoEarlierThan": "2027-05-15"
+      }
+    ],
+    "dependencies": [
+      {
+        "id": "d1",
+        "predecessorId": "A",
+        "successorId": "B",
+        "type": "FS",
+        "lagDays": 0
+      },
+      {
+        "id": "d2",
+        "predecessorId": "B",
+        "successorId": "C",
+        "type": "FS",
+        "lagDays": 0
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "projectFinish": "2027-05-19",
+    "tasks": [
+      {
+        "id": "A",
+        "earlyStart": "2027-04-29",
+        "earlyFinish": "2027-05-04",
+        "lateStart": "2027-04-29",
+        "lateFinish": "2027-05-04",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true,
+        "deadlineOverrunDays": null
+      },
+      {
+        "id": "B",
+        "earlyStart": "2027-05-05",
+        "earlyFinish": "2027-05-14",
+        "lateStart": "2027-05-05",
+        "lateFinish": "2027-05-14",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true,
+        "deadlineOverrunDays": null
+      },
+      {
+        "id": "C",
+        "earlyStart": "2027-05-16",
+        "earlyFinish": "2027-05-19",
+        "lateStart": "2027-05-16",
+        "lateFinish": "2027-05-19",
+        "totalFloatDays": 0,
+        "freeFloatDays": 0,
+        "critical": true,
+        "deadlineOverrunDays": null
+      }
+    ]
+  }
+}

@@ -9,8 +9,8 @@ describe('import warnings', () => {
     const codes = [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
 
     expect(codes.length).toBeGreaterThan(20);
-    // The .mpp importer adds one of its own, the controller three about dates.
-    expect(Object.keys(importWarnings).sort()).toEqual([...codes, 'mpp_not_read', 'links_of_begun_work', 'dates_kept', 'dates_later'].sort());
+    // The .mpp importer adds one of its own, the controller three about dates and three about the calendar.
+    expect(Object.keys(importWarnings).sort()).toEqual([...codes, 'mpp_not_read', 'links_of_begun_work', 'dates_kept', 'dates_later', 'calendar_free', 'calendar_work', 'calendar_left_out'].sort());
   });
 
   it('counts in the singular and the plural', () => {

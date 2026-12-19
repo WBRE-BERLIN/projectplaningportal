@@ -38,12 +38,22 @@ class MsProjectXmlImporter
     /** @var array<string, int> */
     private array $counts = [];
 
+    /** Working days per calendar day in the file's week. */
+    private float $weekShare = 5 / 7;
+
+    /** @var list<array{from: string, to: string, working: bool}> */
+    private array $exceptions = [];
+
     /** @throws InvalidImportFile */
     public function import(string $xml): ImportedSchedule
     {
         $this->counts = [];
+        $this->exceptions = [];
         $root = $this->parse($xml);
         $minutesPerDay = (int) ($this->text($root, 'MinutesPerDay') ?? 480);
+        $weekdays = $this->workingWeekdays($root);
+        // Calendar days run through the weekend: seven of them are one working week.
+        $this->weekShare = count($weekdays ?? [1, 2, 3, 4, 5]) / 7;
         if ($minutesPerDay <= 0) {
             $minutesPerDay = 480;
         }
@@ -80,8 +90,6 @@ class MsProjectXmlImporter
             $start = $known === [] ? null : min($known);
         }
 
-        $weekdays = $this->workingWeekdays($root);
-
         $warnings = [];
         foreach (self::WARNINGS as $code) {
             if (($this->counts[$code] ?? 0) > 0) {
@@ -89,7 +97,7 @@ class MsProjectXmlImporter
             }
         }
 
-        return new ImportedSchedule($name === '' ? null : mb_substr($name, 0, 255), $start, $weekdays, array_values($entries), $links, $warnings);
+        return new ImportedSchedule($name === '' ? null : mb_substr($name, 0, 255), $start, $weekdays, array_values($entries), $links, $warnings, $this->exceptions);
     }
 
     /** No document type, so no entities; libxml never goes to the network. */
@@ -169,9 +177,9 @@ class MsProjectXmlImporter
             $duration = null;
             if ($kind === 'task') {
                 $elapsed = in_array($format, self::ELAPSED_FORMATS, true);
-                $days = $minutes / ($elapsed ? self::MINUTES_PER_CALENDAR_DAY : $minutesPerDay);
+                $days = $elapsed ? $minutes / self::MINUTES_PER_CALENDAR_DAY * $this->weekShare : $minutes / $minutesPerDay;
                 $duration = max(1, (int) ceil($days - 1e-9));
-                $this->count('durations_rounded', abs($days - $duration) > 1e-9 ? 1 : 0);
+                $this->count('durations_rounded', ! $elapsed && abs($days - $duration) > 1e-9 ? 1 : 0);
                 $this->count('elapsed_durations', $elapsed ? 1 : 0);
             } elseif ($kind === 'milestone') {
                 $this->count('milestone_durations', $minutes > 0 ? 1 : 0);
@@ -271,9 +279,9 @@ class MsProjectXmlImporter
             } else {
                 // LinkLag counts tenths of a minute.
                 $elapsed = in_array($format, self::ELAPSED_FORMATS, true);
-                $days = $raw / 10 / ($elapsed ? self::MINUTES_PER_CALENDAR_DAY : $minutesPerDay);
+                $days = $elapsed ? $raw / 10 / self::MINUTES_PER_CALENDAR_DAY * $this->weekShare : $raw / 10 / $minutesPerDay;
                 $lag = (int) round($days);
-                $this->count('lag_rounded', abs($days - $lag) > 1e-9 ? 1 : 0);
+                $this->count('lag_rounded', ! $elapsed && abs($days - $lag) > 1e-9 ? 1 : 0);
                 $this->count('lag_elapsed', $elapsed && $raw != 0.0 ? 1 : 0);
             }
             $links[$from.'>'.$to] = ['predecessor' => $from, 'successor' => $to, 'type' => $type, 'lag_days' => $lag];
@@ -283,10 +291,25 @@ class MsProjectXmlImporter
     }
 
     /**
-     * The working weekdays of the project's calendar; its exceptions (holidays, other hours) are counted.
+     * The working weekdays of the project's calendar. Its exceptions are kept as days with or without
+     * work; what cannot be read that way (a rule that repeats) is counted.
      *
      * @return ?list<int> ISO weekdays, 1 = Monday
      */
+    /** One exception of the calendar: a day or a run of days. */
+    private function exception(DOMElement $node, bool $plain): void
+    {
+        $period = $this->child($node, 'TimePeriod');
+        $from = $period === null ? null : $this->day($this->text($period, 'FromDate'));
+        $to = $period === null ? null : $this->day($this->text($period, 'ToDate'));
+        if ($from === null || $to === null || $to < $from || (! $plain && $from !== $to)) {
+            $this->count('calendar_exceptions');
+
+            return;
+        }
+        $this->exceptions[] = ['from' => $from, 'to' => $to, 'working' => $this->text($node, 'DayWorking') === '1'];
+    }
+
     private function workingWeekdays(DOMElement $root): ?array
     {
         $wanted = $this->text($root, 'CalendarUID');
@@ -294,13 +317,16 @@ class MsProjectXmlImporter
             if ($wanted === null || $this->text($calendar, 'UID') !== $wanted) {
                 continue;
             }
-            $this->count('calendar_exceptions', count($this->list($calendar, 'Exceptions', 'Exception')));
+            foreach ($this->list($calendar, 'Exceptions', 'Exception') as $exception) {
+                // Type 1 is a plain run of days; the others repeat by a rule.
+                $this->exception($exception, (int) ($this->text($exception, 'Type') ?? 1) === 1);
+            }
             $days = [];
             foreach ($this->list($calendar, 'WeekDays', 'WeekDay') as $day) {
                 $type = (int) $this->text($day, 'DayType');
                 if ($type === 0) {
                     // Older files keep exceptions as week days without a day.
-                    $this->count('calendar_exceptions');
+                    $this->exception($day, true);
                 } elseif ($type >= 1 && $type <= 7 && $this->text($day, 'DayWorking') === '1') {
                     // Microsoft Project counts from Sunday = 1.
                     $days[] = $type === 1 ? 7 : $type - 1;

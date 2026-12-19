@@ -33,14 +33,14 @@ Regeln:
 | 1.2 | Rekdal | Offline-Betrieb: Der zuletzt geladene Stand bleibt ohne Netz lesbar; Fortschritt, Statusmeldungen mit Fotos und Ticket-Status warten auf dem Gerät und werden nachgesendet. Handy-Oberfläche: Leiste unten, Baustellenliste mit Reitern und Suche, Dialoge als Blatt von unten, Projektliste als Karten. „Als App installieren“ im Konto. Dateien einer Variante gehen beim Live-Schalten mit. Gantt und Tabelle mit den Ebenenfarben der Planfläche. Die dunkle Symbolleiste gilt auf allen Seiten. Das Gantt wird wie die Planfläche bedient (Seitenleiste, Menü, Anlegen per Doppelklick). Sequenz-Editor mit Zeitachse und Gewerkeliste; Standardsequenzen (Rohbau Regelgeschoss, Steildach, Fassade, Innenausbau Wohnung, Bad, Estrich und Bodenbelag) auf Knopfdruck. |
 | 1.3 | Sverrisson | Mitglieder und Gäste: Gäste bekommen ihren Platz je Projekt, im Management (Bearbeiter, Reporter, Betrachter) oder in einem Team (Firma mit Gewerken, Basis oder Erweitert), mit Einzelschaltern je Recht und der Wahl, ob ein Team den ganzen Plan oder nur seine Vorgänge sieht; Vorgänge lassen sich einer Firma direkt zuweisen. Projektübersicht als Kacheln mit Bild, Fortschritt, Fertigstellung, Verzögerungen und nächstem Meilenstein. Import aus MS Project (XML). Beispielprojekt mit über 100 Vorgängen auf Knopfdruck. Messung mit 1200 Vorgängen in einem Plan. |
 | 1.4 | Horr | Import von `.mpp`-Dateien (Project 2010 und neuer) mit eigenem Leser in PHP, geprüft gegen MPXJ. Die Termine der Datei bleiben stehen: Wo Takto früher rechnen würde, wird der Termin der Datei frühester Anfang; begonnene Vorgänge behalten ihre Termine. Uploads bis 96 MB. |
+| 1.5 | Kliemann | Der Kalender einer `.mpp`- oder XML-Datei wird Kalender des Projekts (arbeitsfreie Zeiten und Sonderarbeitstage); Dauern in Kalendertagen werden umgerechnet. Sonderarbeitstage im Projektkalender. „Plan prüfen“: Vertragstermine in Gefahr, Überfälliges, fehlende Wartezeiten, Arbeit während einer Wartezeit, Gewerke gleichzeitig im selben Bereich, offene Enden. Vorschläge für den nächsten Vorgang (Liste von Takto, aus den eigenen Plänen gelernt, eigene Einträge), abschaltbar. Seite „Vorlagen“ für Sequenzen und Vorschläge außerhalb des Plans, Seite „Einstellungen“. |
 
 ## Namensliste
 
-Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal), Sverrisson (Eyjólfur Sverrisson), Horr (Lorenz Horr).
+Vergeben: Sobek (Hanne Sobek), Beer (Erich „Ete“ Beer), Preetz (Michael Preetz), Marcelinho, Friedrich (Arne Friedrich), Dárdai (Pál Dárdai), Király (Gábor Király), Zecke (Andreas „Zecke“ Neuendorf), Kruse (Axel Kruse), van Burik (Dick van Burik), Šimunić (Josip Šimunić), Pantelić (Marko Pantelić), Kovač (Niko Kovač), Deisler (Sebastian Deisler), Rekdal (Kjetil Rekdal), Sverrisson (Eyjólfur Sverrisson), Horr (Lorenz Horr), Kliemann (Uwe Kliemann).
 
 Als Nächstes, in dieser Reihenfolge:
 
-2. Kliemann (Uwe Kliemann)
 6. Sidka (Wolfgang Sidka)
 7. Granitza (Karl-Heinz Granitza)
 8. Brück (Holger Brück)

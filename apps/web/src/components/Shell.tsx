@@ -153,6 +153,12 @@ export function Shell({ session }: { session: Session }) {
             <span className="tk-nav__label">{t.nav.trades}</span>
           </NavLink>
         )}
+        {current && !current.is_external && (
+          <NavLink className="tk-nav" to="/vorlagen" title={t.nav.library}>
+            <Icon name="layers" />
+            <span className="tk-nav__label">{t.nav.library}</span>
+          </NavLink>
+        )}
         {current?.role === 'admin' && (
           <NavLink className="tk-nav" to="/mitglieder" title={t.nav.members}>
             <Icon name="user" />
@@ -160,6 +166,10 @@ export function Shell({ session }: { session: Session }) {
           </NavLink>
         )}
         <div className="tk-grow" />
+        <NavLink className="tk-nav" to="/einstellungen" title={t.nav.settings}>
+          <Icon name="settings" />
+          <span className="tk-nav__label">{t.nav.settings}</span>
+        </NavLink>
         <NavLink className="tk-nav" to="/konto" title={session.user.name}>
           <span className="tk-avatar tk-avatar--brand">{initials(session.user.name)}</span>
           <span className="tk-nav__label">{session.user.name}</span>

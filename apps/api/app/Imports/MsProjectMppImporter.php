@@ -33,6 +33,27 @@ class MsProjectMppImporter
         };
         $add($project, 'StartDate', $reader->startDate === null ? null : $reader->startDate.'T00:00:00');
         $add($project, 'MinutesPerDay', $reader->minutesPerDay);
+        if ($reader->calendar !== null) {
+            // The project's calendar, in the words of the XML format: its week and the days that differ.
+            $add($project, 'CalendarUID', 1);
+            $calendar = $project->appendChild($document->createElement('Calendars'))->appendChild($document->createElement('Calendar'));
+            $add($calendar, 'UID', 1);
+            $week = $calendar->appendChild($document->createElement('WeekDays'));
+            foreach ($reader->calendar['weekdays'] as $index => $working) {
+                $day = $week->appendChild($document->createElement('WeekDay'));
+                // Microsoft Project counts from Sunday = 1.
+                $add($day, 'DayType', $index === 6 ? 1 : $index + 2);
+                $add($day, 'DayWorking', (int) $working);
+            }
+            $exceptions = $calendar->appendChild($document->createElement('Exceptions'));
+            foreach ($reader->calendar['exceptions'] as $exception) {
+                $node = $exceptions->appendChild($document->createElement('Exception'));
+                $period = $node->appendChild($document->createElement('TimePeriod'));
+                $add($period, 'FromDate', $exception['from'].'T00:00:00');
+                $add($period, 'ToDate', $exception['to'].'T23:59:00');
+                $add($node, 'DayWorking', (int) $exception['working']);
+            }
+        }
         $tasks = $project->appendChild($document->createElement('Tasks'));
 
         $predecessors = [];
@@ -72,6 +93,6 @@ class MsProjectMppImporter
         $read = $this->xml->import((string) $document->saveXML());
 
         // Said every time: these parts of the file are not read at all, so they cannot be counted.
-        return new ImportedSchedule($read->name, $read->startDate, $read->workingWeekdays, $read->entries, $read->links, [...$read->warnings, ['code' => 'mpp_not_read', 'detail' => 1]]);
+        return new ImportedSchedule($read->name, $read->startDate, $read->workingWeekdays, $read->entries, $read->links, [...$read->warnings, ['code' => 'mpp_not_read', 'detail' => 1]], $read->calendarExceptions);
     }
 }

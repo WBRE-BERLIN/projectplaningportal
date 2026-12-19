@@ -19,6 +19,7 @@ final class ImportedSchedule
      * @param  list<Entry>  $entries  parents before their children, in the order of the file
      * @param  list<Link>  $links
      * @param  list<Warning>  $warnings  detail: how many entries, links or records the warning is about
+     * @param  list<array{from: string, to: string, working: bool}>  $calendarExceptions  days of the project calendar that differ from its week
      */
     public function __construct(
         public readonly ?string $name,
@@ -27,6 +28,7 @@ final class ImportedSchedule
         public readonly array $entries,
         public readonly array $links,
         public readonly array $warnings,
+        public readonly array $calendarExceptions = [],
     ) {}
 
     /** @return array{groups: int, tasks: int, milestones: int, links: int} */

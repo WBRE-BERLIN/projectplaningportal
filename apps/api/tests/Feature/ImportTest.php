@@ -128,7 +128,6 @@ class ImportTest extends TestCase
             'lag_percent' => 1,
             'resources_ignored' => 1,
             'assignments_ignored' => 1,
-            'calendar_exceptions' => 1,
             'notes_ignored' => 1,
         ], $this->byCode($plan->warnings));
     }
@@ -151,13 +150,13 @@ class ImportTest extends TestCase
         $this->assertSame(['u2', 'u3', 'u4', 'u5'], array_keys($entries));
         $this->assertSame('group', $entries['u2']['kind']);
         $this->assertSame('u2', $entries['u3']['parent']);
-        // 8 h in a ten-hour day is still one day; two elapsed days stay two.
+        // 8 h in a ten-hour day is still one day. Two calendar days are 1.4 working days of a five-day week: two as a length, one as a lag.
         $this->assertSame(1, $entries['u3']['duration_days']);
         $this->assertSame(2, $entries['u4']['duration_days']);
         $this->assertSame('milestone', $entries['u5']['kind']);
         $this->assertSame([
             ['predecessor' => 'u3', 'successor' => 'u4', 'type' => 'FS', 'lag_days' => 1],
-            ['predecessor' => 'u4', 'successor' => 'u5', 'type' => 'FS', 'lag_days' => 2],
+            ['predecessor' => 'u4', 'successor' => 'u5', 'type' => 'FS', 'lag_days' => 1],
         ], $plan->links);
         $this->assertNull($plan->workingWeekdays);
         $this->assertSame('2027-06-07', $plan->startDate);
@@ -234,6 +233,28 @@ class ImportTest extends TestCase
 
         $this->actingAs($this->planner)->send($this->fixture(), 'plan.xml', ['name' => 'Kita, zweiter Versuch'])->assertCreated()->assertJsonPath('project.name', 'Kita, zweiter Versuch');
         $this->assertSame(2, Project::query()->where('organization_id', $this->org->id)->count());
+    }
+
+    public function test_the_calendar_of_the_file_becomes_the_calendar_of_the_project(): void
+    {
+        $plan = (new MsProjectXmlImporter)->import($this->fixture());
+        $this->assertSame([['from' => '2027-04-05', 'to' => '2027-04-09', 'working' => false]], $plan->calendarExceptions);
+
+        // More days: a worked Sunday, a holiday inside the break, three more free days after it (the Sunday changes nothing),
+        // a rule that repeats (not read), and a day long before the plan.
+        $more = '<Exception><TimePeriod><FromDate>2027-03-14T00:00:00</FromDate><ToDate>2027-03-14T23:59:00</ToDate></TimePeriod><DayWorking>1</DayWorking></Exception>'
+            .'<Exception><TimePeriod><FromDate>2027-04-07T00:00:00</FromDate><ToDate>2027-04-07T23:59:00</ToDate></TimePeriod><DayWorking>0</DayWorking></Exception>'
+            .'<Exception><TimePeriod><FromDate>2027-04-10T00:00:00</FromDate><ToDate>2027-04-12T23:59:00</ToDate></TimePeriod><DayWorking>0</DayWorking></Exception>'
+            .'<Exception><Type>2</Type><TimePeriod><FromDate>2027-01-01T00:00:00</FromDate><ToDate>2030-01-01T23:59:00</ToDate></TimePeriod><DayWorking>0</DayWorking></Exception>'
+            .'<Exception><TimePeriod><FromDate>2019-12-24T00:00:00</FromDate><ToDate>2019-12-24T23:59:00</ToDate></TimePeriod><DayWorking>0</DayWorking></Exception>';
+        $response = $this->actingAs($this->planner)->send(str_replace('</Exceptions>', $more.'</Exceptions>', $this->fixture()))->assertCreated();
+        $warnings = $this->byCode($response->json('warnings'));
+        $this->assertSame([1, 1, 1], [$warnings['calendar_free'], $warnings['calendar_work'], $warnings['calendar_exceptions']]);
+
+        $closures = Project::query()->findOrFail($response->json('project.id'))->closures()->orderBy('start_date')->get()
+            ->map(fn ($closure) => [$closure->kind, $closure->start_date, $closure->end_date])->all();
+        // One break: what overlaps or follows directly is joined, also across the free Sunday.
+        $this->assertSame([['work', '2027-03-14', '2027-03-14'], ['pause', '2027-04-05', '2027-04-12']], $closures);
     }
 
     public function test_broken_files_are_refused(): void

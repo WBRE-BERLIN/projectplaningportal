@@ -9,6 +9,7 @@ import { NO_FILTER, type TaskFilter } from '../lib/taskTree';
 import { ConfirmDialog } from '../components/Confirm';
 import { Board } from './Board';
 import { PlanBar, type MenuEntry } from './BoardParts';
+import { PlanCheckDialog } from './PlanCheck';
 import { planningModeOf, VariantBar } from './PlanExtras';
 import { CalendarDialog } from './CalendarDialog';
 import { Gantt } from './Gantt';
@@ -46,6 +47,9 @@ export function ProjectPage({ session }: { session: Session }) {
   // The baseline to compare with; null: the newest.
   const [baselineId, setBaselineId] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [checking, setChecking] = useState(false);
+  // The entry the plan check asked to see.
+  const [showTask, setShowTask] = useState<{ id: string; n: number } | null>(null);
   // The bar with the variants; always there while a variant is open.
   const [variants, setVariants] = useState(false);
   const [asking, setAsking] = useState<{ title: string; label: string; run: () => void } | null>(null);
@@ -148,6 +152,7 @@ export function ProjectPage({ session }: { session: Session }) {
   const exportBase = `/api/schedules/${current.id}/export`;
   // Everything that is not needed all the time lives behind "Mehr".
   const more: MenuEntry[] = [
+    ...(canEdit && (view === 'areas' || view === 'gantt' || view === 'table') ? ([{ label: t.checks.open, icon: 'check', onClick: () => setChecking(true) }, 'sep'] satisfies MenuEntry[]) : []),
     { heading: t.board.views },
     { label: t.schedule.viewAreas, checked: view === 'areas', onClick: () => show('bereiche') },
     { label: t.schedule.viewGantt, checked: view === 'gantt', onClick: () => show('gantt') },
@@ -211,6 +216,7 @@ export function ProjectPage({ session }: { session: Session }) {
             if (planning) open(liveId);
           }}
           onProjectChanged={refresh}
+          showTask={showTask}
         />
       ) : (
         <>
@@ -220,7 +226,7 @@ export function ProjectPage({ session }: { session: Session }) {
           ) : view === 'site' ? (
             <SiteList key={current.id} scheduleId={current.id} userId={session.user.id} />
           ) : view === 'gantt' ? (
-            <Gantt key={current.id} scheduleId={current.id} canEdit={canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} />
+            <Gantt key={current.id} scheduleId={current.id} canEdit={canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} userId={session.user.id} showTask={showTask} />
           ) : (
             <ScheduleTable key={current.id} scheduleId={current.id} canEdit={canEdit} filter={filter} baselineId={baselineId} onBaseline={setBaselineId} />
           )}
@@ -228,6 +234,7 @@ export function ProjectPage({ session }: { session: Session }) {
       )}
       {(planning || variants) && <VariantBar project={p} current={current} canPlan={rights.canPlan} onOpen={open} onChanged={refresh} />}
       {calendarOpen && <CalendarDialog project={p} canPlan={rights.canPlan} onClose={() => setCalendarOpen(false)} onChanged={refresh} />}
+      {checking && <PlanCheckDialog scheduleId={current.id} onShow={(id) => setShowTask({ id, n: Date.now() })} onClose={() => setChecking(false)} />}
       {sharing && <ParticipantsDialog project={p} onClose={() => setSharing(false)} />}
       {editing && (
         <ProjectDialog

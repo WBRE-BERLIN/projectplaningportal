@@ -22,4 +22,8 @@ return [
         'week' => 'KW',
         'months' => ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
     ],
+    'import' => [
+        'non_working' => 'Arbeitsfrei (aus der Projektdatei)',
+        'extra_working_day' => 'Sonderarbeitstag (aus der Projektdatei)',
+    ],
 ];

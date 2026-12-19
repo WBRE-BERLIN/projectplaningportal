@@ -1,4 +1,5 @@
 import type { Role } from '../api';
+import { checks } from './checks';
 import { extras } from './extras';
 
 /** German UI texts. English follows the same shape in en.ts once needed. */
@@ -46,7 +47,7 @@ export const de = {
     invalidText: 'Der Link ist abgelaufen, wurde zurückgezogen oder bereits verwendet. Bitten Sie um eine neue Einladung.',
     microsoftOnly: 'Diese Organisation erlaubt nur die Anmeldung mit Microsoft.',
   },
-  nav: { projects: 'Projekte', trades: 'Gewerke', members: 'Mitglieder', account: 'Konto', logout: 'Abmelden', organizations: 'Organisationen', menu: 'Menü', site: 'Baustelle', plan: 'Plan', tickets: 'Tickets', main: 'Hauptnavigation' },
+  nav: { library: 'Vorlagen', settings: 'Einstellungen', projects: 'Projekte', trades: 'Gewerke', members: 'Mitglieder', account: 'Konto', logout: 'Abmelden', organizations: 'Organisationen', menu: 'Menü', site: 'Baustelle', plan: 'Plan', tickets: 'Tickets', main: 'Hauptnavigation' },
   offline: {
     none: 'Keine Verbindung – Sie sehen den zuletzt geladenen Stand.',
     pending: (n: number) => (n === 1 ? '1 Meldung wartet auf Versand' : `${n} Meldungen warten auf Versand`),
@@ -252,9 +253,13 @@ export const de = {
     weekdays: 'Arbeitstage',
     weekdayNames: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
     weekdayLong: ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'],
-    closures: 'Arbeitsfreie Zeiten',
-    closuresHint: 'Betriebsferien, Winterpause oder örtliche Feiertage. An diesen Tagen wird nicht gearbeitet.',
+    closures: 'Arbeitsfreie Zeiten und Sonderarbeitstage',
+    closuresHint: 'Betriebsferien, Winterpause oder örtliche Feiertage: An diesen Tagen wird nicht gearbeitet. Ein Sonderarbeitstag ist ein Samstag, Sonntag oder Feiertag, an dem doch gearbeitet wird.',
     noClosures: 'Keine arbeitsfreien Zeiten eingetragen.',
+    closureKind: 'Art',
+    kindPause: 'Arbeitsfrei',
+    kindWork: 'Sonderarbeitstag',
+    kindInfo: 'Nur Hinweis',
     closureName: 'Bezeichnung',
     closureNamePlaceholder: 'z. B. Betriebsferien',
     from: 'Von',
@@ -544,13 +549,17 @@ export const de = {
     dayLineOff: 'Tageslinie entfernen',
     pauseAdd: 'Projektpause eintragen …',
     infoAdd: 'Infozeitraum eintragen …',
+    workAdd: 'Sonderarbeitstag eintragen …',
+    workTitle: 'Sonderarbeitstag',
+    workText: 'An einem Sonderarbeitstag wird gearbeitet, obwohl er auf ein Wochenende, einen Feiertag oder in eine Projektpause fällt. Vorgänge werden dadurch früher fertig.',
+    legendWork: 'Sonderarbeitstag',
     pauseTitle: 'Projektpause',
     infoTitle: 'Infozeitraum',
     pauseText: 'In einer Projektpause wird nicht gearbeitet: Vorgänge, die hineinreichen, verlängern sich über die Pause hinweg.',
     infoText: 'Ein Infozeitraum wird im Plan nur gezeigt, zum Beispiel eine Anlieferung oder eine Sperrung. Er verschiebt nichts.',
     from: 'Von',
     to: 'Bis',
-    closureHere: (name: string, pause: boolean) => `${pause ? 'Projektpause' : 'Infozeitraum'} „${name}“ liegt an diesem Tag.`,
+    closureHere: (name: string, kind: 'pause' | 'info' | 'work') => `${kind === 'pause' ? 'Projektpause' : kind === 'work' ? 'Sonderarbeitstag' : 'Infozeitraum'} „${name}“ liegt an diesem Tag.`,
     legendPause: 'Projektpause / arbeitsfrei',
     legendInfo: 'Infozeitraum',
     loadPeak: (n: number) => `Aktueller Spitzenwert: ${n}`,
@@ -590,6 +599,7 @@ export const de = {
     ] as [string, string][],
   },
   extras,
+  checks,
   gantt: {
     zoom: 'Maßstab',
     zooms: { day: 'Tage', week: 'Wochen', month: 'Monate' },
@@ -653,6 +663,7 @@ export const de = {
     microsoft_in_use: 'Dieses Microsoft-Konto ist bereits mit einem anderen Konto verknüpft.',
     microsoft_required: 'Diese Organisation erlaubt nur die Anmeldung mit Microsoft.',
     last_admin: 'Die Organisation braucht mindestens eine:n Admin.',
+    name_required: 'Der Name braucht mindestens ein Wort, das kein Ort und keine Nummer ist.',
     planner_required: 'Das dürfen nur Admins und Planer.',
     editor_required: 'Sie haben in dieser Organisation nur Leserechte.',
     no_waiting_time: 'Für diesen Vorgang ist keine Wartezeit hinterlegt.',

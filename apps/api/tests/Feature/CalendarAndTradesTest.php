@@ -56,7 +56,7 @@ class CalendarAndTradesTest extends TestCase
             ->assertJsonPath('holiday_region', null)->assertJsonPath('working_weekdays', [1, 2, 3, 4, 5])->assertJsonPath('closures', []);
         $this->getJson("/api/projects/{$this->project}")->assertJsonPath('holiday_region', 'DE-BE');
         $this->getJson("/api/schedules/{$this->schedule}")
-            ->assertJsonPath('calendar', ['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => [], 'holidayRegion' => 'DE-BE'])
+            ->assertJsonPath('calendar', ['workingWeekdays' => [1, 2, 3, 4, 5], 'nonWorkingDates' => [], 'holidayRegion' => 'DE-BE', 'extraWorkingDates' => []])
             ->assertJsonPath('project.holiday_region', 'DE-BE');
     }
 
@@ -210,5 +210,24 @@ class CalendarAndTradesTest extends TestCase
         $this->getJson("/api/schedules/{$this->schedule}")->assertJsonPath('tasks.0.id', $task)->assertJsonPath('tasks.0.trade_id', null);
         // The name can be used again.
         $this->postJson('/api/trades', ['name' => 'Rohbau'])->assertCreated();
+    }
+
+    public function test_an_extra_working_day_is_worked_although_it_is_a_saturday_or_a_holiday(): void
+    {
+        // Wednesday 5 May; Thursday is Ascension Day. Five days end on Wednesday 12 May.
+        $task = $this->task('Decke', ['duration_days' => 5]);
+        $finish = fn () => $this->getJson("/api/schedules/{$this->schedule}")->json("computed.tasks.{$task}.early_finish");
+        $this->assertSame('2027-05-12', $finish());
+
+        // The holiday and the Saturday after it are worked: Wed, Thu, Fri, Sat, Mon.
+        $this->postJson("/api/projects/{$this->project}/closures", ['name' => 'Sonderschicht', 'start_date' => '2027-05-06', 'end_date' => '2027-05-06', 'kind' => 'work'])->assertCreated();
+        $this->postJson("/api/projects/{$this->project}/closures", ['name' => 'Samstag', 'start_date' => '2027-05-08', 'end_date' => '2027-05-08', 'kind' => 'work'])
+            ->assertCreated()->assertJsonPath('closure.kind', 'work');
+        $this->assertSame('2027-05-10', $finish());
+        $this->getJson("/api/schedules/{$this->schedule}")->assertJsonPath('calendar.extraWorkingDates', ['2027-05-06', '2027-05-08']);
+
+        // A break does not undo an extra working day inside it.
+        $this->postJson("/api/projects/{$this->project}/closures", ['name' => 'Pause', 'start_date' => '2027-05-05', 'end_date' => '2027-05-07'])->assertCreated();
+        $this->assertSame('2027-05-12', $finish());
     }
 }

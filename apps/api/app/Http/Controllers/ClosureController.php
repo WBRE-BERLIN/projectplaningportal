@@ -27,7 +27,7 @@ class ClosureController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
-            'kind' => ['sometimes', 'in:pause,info'],
+            'kind' => ['sometimes', 'in:pause,info,work'],
         ]);
         $days = (strtotime($data['end_date'].' UTC') - strtotime($data['start_date'].' UTC')) / 86400 + 1;
         abort_if($days > self::MAX_DAYS, 422, 'closure_too_long');

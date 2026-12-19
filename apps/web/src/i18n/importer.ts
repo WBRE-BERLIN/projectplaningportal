@@ -5,7 +5,7 @@ const count = (n: number, one: string, many: string) => (n === 1 ? one : many.re
 /** One sentence per warning code of the server (`MsProjectXmlImporter::WARNINGS`); `n` is how many it is about. */
 export const importWarnings: Record<string, (n: number) => string> = {
   durations_rounded: (n) => count(n, '1 Dauer war kein ganzer Arbeitstag und wurde aufgerundet.', '{n} Dauern waren keine ganzen Arbeitstage und wurden aufgerundet.'),
-  elapsed_durations: (n) => count(n, '1 Dauer war in Kalendertagen angegeben. Takto rechnet sie in Arbeitstagen.', '{n} Dauern waren in Kalendertagen angegeben. Takto rechnet sie in Arbeitstagen.'),
+  elapsed_durations: (n) => count(n, '1 Dauer war in Kalendertagen angegeben. Takto hat sie in Arbeitstage umgerechnet (7 Kalendertage = eine Arbeitswoche).', '{n} Dauern waren in Kalendertagen angegeben. Takto hat sie in Arbeitstage umgerechnet (7 Kalendertage = eine Arbeitswoche).'),
   milestone_durations: (n) => count(n, '1 Meilenstein hatte eine Dauer. In Takto hat ein Meilenstein keine.', '{n} Meilensteine hatten eine Dauer. In Takto hat ein Meilenstein keine.'),
   promoted_to_group: (n) => count(n, '1 Vorgang hatte Untervorgänge und ist jetzt ein Sammelvorgang.', '{n} Vorgänge hatten Untervorgänge und sind jetzt Sammelvorgänge.'),
   names_shortened: (n) => count(n, '1 Bezeichnung war länger als 255 Zeichen und wurde gekürzt.', '{n} Bezeichnungen waren länger als 255 Zeichen und wurden gekürzt.'),
@@ -23,11 +23,14 @@ export const importWarnings: Record<string, (n: number) => string> = {
   links_duplicate: (n) => count(n, '1 doppelte Verknüpfung wurde ausgelassen.', '{n} doppelte Verknüpfungen wurden ausgelassen.'),
   lag_rounded: (n) => count(n, '1 Versatz war kein ganzer Arbeitstag und wurde gerundet.', '{n} Versätze waren keine ganzen Arbeitstage und wurden gerundet.'),
   lag_percent: (n) => count(n, '1 Versatz in Prozent wurde nicht übernommen. Die Verknüpfung hat jetzt keinen Versatz.', '{n} Versätze in Prozent wurden nicht übernommen. Die Verknüpfungen haben jetzt keinen Versatz.'),
-  lag_elapsed: (n) => count(n, '1 Versatz war in Kalendertagen angegeben. Takto rechnet ihn in Arbeitstagen.', '{n} Versätze waren in Kalendertagen angegeben. Takto rechnet sie in Arbeitstagen.'),
+  lag_elapsed: (n) => count(n, '1 Versatz war in Kalendertagen angegeben. Takto hat ihn in Arbeitstage umgerechnet.', '{n} Versätze waren in Kalendertagen angegeben. Takto hat sie in Arbeitstage umgerechnet.'),
   resources_ignored: (n) => count(n, '1 Ressource wurde nicht übernommen.', '{n} Ressourcen wurden nicht übernommen.') + ' Ordnen Sie den Vorgängen stattdessen Gewerke zu.',
   assignments_ignored: (n) => count(n, '1 Ressourcenzuordnung wurde nicht übernommen.', '{n} Ressourcenzuordnungen wurden nicht übernommen.'),
+  calendar_free: (n) => count(n, '1 arbeitsfreie Zeit aus dem Kalender der Datei wurde übernommen.', '{n} arbeitsfreie Zeiten aus dem Kalender der Datei wurden übernommen.') + ' Sie stehen unter „Mehr › Kalender“.',
+  calendar_work: (n) => count(n, '1 Sonderarbeitstag aus dem Kalender der Datei wurde übernommen.', '{n} Sonderarbeitstage aus dem Kalender der Datei wurden übernommen.') + ' An diesen Tagen wird gearbeitet, obwohl sie sonst frei wären.',
+  calendar_left_out: (n) => count(n, '1 Ausnahme im Kalender der Datei wurde nicht übernommen, weil es zu viele waren.', '{n} Ausnahmen im Kalender der Datei wurden nicht übernommen, weil es zu viele waren.') + ' Bitte prüfen Sie den Kalender unter „Mehr › Kalender“.',
   calendar_exceptions: (n) =>
-    count(n, '1 Ausnahme im Kalender (z. B. Feiertag, Betriebsferien) wurde nicht übernommen.', '{n} Ausnahmen im Kalender (z. B. Feiertage, Betriebsferien) wurden nicht übernommen.') +
+    count(n, '1 wiederkehrende Ausnahme im Kalender wurde nicht übernommen.', '{n} wiederkehrende Ausnahmen im Kalender wurden nicht übernommen.') +
     ' Bitte stellen Sie Bundesland und arbeitsfreie Zeiten unter „Mehr › Kalender“ ein.',
   task_calendars: (n) => count(n, '1 Vorgang hatte einen eigenen Kalender. In Takto gilt der Kalender des Projekts.', '{n} Vorgänge hatten einen eigenen Kalender. In Takto gilt der Kalender des Projekts.'),
   notes_ignored: (n) => count(n, '1 Notiz an einem Vorgang wurde nicht übernommen.', '{n} Notizen an Vorgängen wurden nicht übernommen.'),
