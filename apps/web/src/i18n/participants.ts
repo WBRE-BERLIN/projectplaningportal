@@ -1,8 +1,11 @@
+import * as en from './en/participants';
+import { pick } from './lang';
+import * as tr from './tr/participants';
 import type { Kind, ManagementLevel, RightGroup, TeamLevel } from '../lib/participants';
 import { errorText } from './de';
 
 /** Texts of „Projektbeteiligte“ (guests in the management and in teams). Kept apart from `de.ts`. */
-export const participantTexts = {
+export const participantTextsDe = {
   title: 'Projektbeteiligte',
   intro: 'Mitglieder Ihrer Organisation sehen jedes Projekt; Sie verwalten sie unter „Mitglieder“. Hier legen Sie fest, welche Gäste an diesem Projekt mitarbeiten und was sie dürfen.',
   plannerOnly: 'Nur Planer und Admins legen fest, wer an einem Projekt beteiligt ist.',
@@ -140,7 +143,7 @@ export function participantError(code: string | null | undefined): string | null
 }
 
 /** Texts of the page „Mitglieder“ since members and guests are told apart. */
-export const memberTexts = {
+export const memberTextsDe = {
   tabs: { members: 'Mitglieder', guests: 'Gäste' },
   membersHint: 'Mitglieder gehören zu Ihrer Organisation und sehen jedes Projekt. Was sie dürfen, bestimmt ihre Rolle.',
   guestsHint: 'Gäste sind Personen anderer Firmen. Sie sehen nur Projekte, in denen sie einen Platz haben; ihre Rechte legen Sie je Projekt unter „Projekt › Mehr › Projektbeteiligte“ fest.',
@@ -158,3 +161,7 @@ export const memberTexts = {
   toMemberText: 'Als Mitglied sieht die Person jedes Projekt der Organisation. Bitte wählen Sie ihre Rolle.',
   actions: 'Aktionen',
 };
+
+export const participantTexts = pick({ de: participantTextsDe, en: en.participantTexts, tr: tr.participantTexts });
+
+export const memberTexts = pick({ de: memberTextsDe, en: en.memberTexts, tr: tr.memberTexts });

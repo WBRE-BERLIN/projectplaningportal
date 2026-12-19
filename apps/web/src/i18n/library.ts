@@ -1,5 +1,8 @@
+import { library as libraryEn } from './en/library';
+import { pick } from './lang';
+import { library as libraryTr } from './tr/library';
 /** Texts of the page "Vorlagen": the organization's sequences and the suggestions for the next task. */
-export const library = {
+export const libraryDe = {
   title: 'Vorlagen',
   intro: 'Was sich auf Ihren Baustellen wiederholt, pflegen Sie hier einmal für alle Projekte.',
   tabs: { sequences: 'Sequenzen', suggestions: 'Vorschläge' },
@@ -73,3 +76,5 @@ export const library = {
     invalid: 'Bitte prüfen Sie die Eingaben: Beide Namen müssen ausgefüllt sein und dürfen nicht nur aus Ort oder Nummer bestehen.',
   },
 };
+
+export const library = pick({ de: libraryDe, en: libraryEn, tr: libraryTr });

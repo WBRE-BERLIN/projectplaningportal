@@ -1,6 +1,9 @@
 import type { Role } from '../api';
-import { checks } from './checks';
-import { extras } from './extras';
+import { checksDe } from './checks';
+import { extrasDe } from './extras';
+import { en } from './en/main';
+import { lang, pick } from './lang';
+import { tr } from './tr/main';
 
 /** German UI texts. English follows the same shape in en.ts once needed. */
 export const de = {
@@ -598,8 +601,8 @@ export const de = {
       ['?', 'Diese Übersicht.'],
     ] as [string, string][],
   },
-  extras,
-  checks,
+  extras: extrasDe,
+  checks: checksDe,
   gantt: {
     zoom: 'Maßstab',
     zooms: { day: 'Tage', week: 'Wochen', month: 'Monate' },
@@ -789,15 +792,21 @@ export const de = {
   },
 };
 
-export const t = de;
+export const t = pick({ de, en, tr });
+
+/** `YYYY-MM-DD` → day and month only, where the year is clear: `TT.MM.`, in English `TT/MM`. */
+export function formatDayMonth(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return lang === 'en' ? `${d}/${m}` : `${d}.${m}.`;
+}
 
 export function errorText(code: string | null | undefined): string | null {
   if (!code) return null;
   return t.errors[code] ?? t.errors.unknown;
 }
 
-/** `YYYY-MM-DD` → `TT.MM.JJJJ` */
+/** `YYYY-MM-DD` → `TT.MM.JJJJ`; in English with slashes. */
 export function formatDate(iso: string): string {
   const [y, m, d] = iso.split('-');
-  return `${d}.${m}.${y}`;
+  return lang === 'en' ? `${d}/${m}/${y}` : `${d}.${m}.${y}`;
 }

@@ -199,7 +199,9 @@ Später nach Bedarf: `packages/domain`, `packages/importers`, `packages/exporter
 
 ## Konventionen
 
-- Code, Bezeichner und Commit-Messages auf Englisch; UI-Texte auf Deutsch über i18n-Dateien (Englisch als zweite Sprache vorbereiten).
+- Code, Bezeichner und Commit-Messages auf Englisch; UI-Texte nie im Code, sondern in `apps/web/src/i18n`.
+- **Sprachen** (`docs/adr/0007-help-and-languages.md`): Deutsch ist die Quelle (`i18n/de.ts`, `extras.ts`, `checks.ts`, `library.ts`, `projects.ts`, `participants.ts`, `importer.ts`, `help.ts`), Englisch und Türkisch liegen in `i18n/en/` und `i18n/tr/` mit derselben Form (`typeof …De`, dazu ein Test). Wer einen Text ergänzt, ergänzt ihn in allen drei Sprachen im selben PR. Die Sprache ist eine Wahl des Browsers (`i18n/lang.ts`, `localStorage`), ein Wechsel lädt die Seite neu; `locale` aus `lang.ts` gilt für Datum, Sortierung und Kleinschreibung. Adressen (`/projekte`, `?ansicht=…`) bleiben deutsch. E-Mails, PDF und XLSX des Servers sind weiterhin deutsch (`APP_LOCALE`).
+- **Hilfe**: Artikel als reine Daten in `apps/web/src/help/{de,en,tr}.ts` (gleiche IDs in gleicher Reihenfolge, `HELP_IDS`), Suche und Zuordnung Seite → Artikel in `help/index.ts` (`searchHelp`, `topicsFor`). `HelpDrawer` (Fragezeichen in der Leiste) zeigt die Hilfe zur offenen Seite, `/hilfe` alles. `Tip` aus `components/Help.tsx` ist das „?“ neben einem Feld; seine Sätze stehen in `i18n/help.ts`. Eine neue Seite bekommt einen Eintrag in `topicsFor`, eine neue Funktion einen Artikel oder Absatz. Die Texte sind eigene; nichts aus der Hilfe von Koppla übernehmen.
 - TypeScript `strict`, keine `any` ohne Begründung im Kommentar.
 - Ein Release (= ein Pull Request) bündelt mehrere zusammengehörige Punkte, nicht nur einen; jede neue Funktion mit Tests.
 - Architekturentscheidungen als kurze ADR in `docs/adr/` festhalten.
